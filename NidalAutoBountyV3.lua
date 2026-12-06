@@ -1802,106 +1802,418 @@ end
 local function CreateInfoPanel()
     local parent = GetInfoPanelParent()
     if not parent then return nil end
+
     local existing = parent:FindFirstChild("AutoBountyInfoPanel")
     if existing then existing:Destroy() end
 
     local gui = Instance.new("ScreenGui")
     gui.Name = "AutoBountyInfoPanel"
     gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.DisplayOrder = 100
     gui.Parent = parent
 
-    local PANEL_COLUMNS = 2
+    local theme = WindUI.Theme or {}
+    local glass = theme.Glass or Color3.fromRGB(10, 13, 28)
+    local accent = theme.Accent or Color3.fromRGB(151, 105, 255)
+    local accent2 = theme.Accent2 or Color3.fromRGB(30, 211, 235)
+    local textColor = theme.Text or Color3.fromRGB(241, 245, 255)
+    local mutedColor = theme.Placeholder or Color3.fromRGB(139, 151, 181)
 
-    local bar = Instance.new("Frame")
-    bar.Name = "Bar"
-    bar.AnchorPoint = Vector2.new(0.5, 0)
-    bar.Position = UDim2.new(0.5, 0, 0, 0)
-    bar.Size = UDim2.new(0, 12 + (PANEL_COLUMNS - 1) * 134 + 140, 0, 42)
-    bar.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
-    bar.BackgroundTransparency = 0.15
-    bar.BorderSizePixel = 0
-    bar.Parent = gui
-    Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 8)
+    local panel = Instance.new("Frame")
+    panel.Name = "Dashboard"
+    panel.AnchorPoint = Vector2.new(0.5, 0.5)
+    panel.Position = UDim2.fromScale(0.5, 0.52)
+    panel.Size = UDim2.fromOffset(570, 326)
+    panel.BackgroundColor3 = glass
+    panel.BackgroundTransparency = 0.12
+    panel.BorderSizePixel = 0
+    panel.Parent = gui
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
 
-    local stroke = Instance.new("UIStroke", bar)
-    stroke.Thickness = 1
-    stroke.Color = Color3.fromRGB(70, 70, 70)
+    local panelStroke = Instance.new("UIStroke")
+    panelStroke.Thickness = 1.5
+    panelStroke.Transparency = 0.12
+    panelStroke.Color = accent
+    panelStroke.Parent = panel
+    local panelGradient = Instance.new("UIGradient")
+    panelGradient.Color = ColorSequence.new(accent, accent2)
+    panelGradient.Parent = panelStroke
 
-    local labels = {}
-
-    local function MakeColumn(index, title)
-        local col = Instance.new("Frame")
-        col.Name = title
-        col.BackgroundTransparency = 1
-        col.Position = UDim2.new(0, 12 + (index - 1) * 134, 0, 4)
-        col.Size = UDim2.new(0, 130, 0, 34)
-        col.Parent = bar
-
-        local caption = Instance.new("TextLabel")
-        caption.BackgroundTransparency = 1
-        caption.Position = UDim2.new(0, 0, 0, 0)
-        caption.Size = UDim2.new(1, 0, 0, 14)
-        caption.Font = Enum.Font.GothamMedium
-        caption.Text = title
-        caption.TextSize = 10
-        caption.TextColor3 = Color3.fromRGB(150, 150, 150)
-        caption.TextXAlignment = Enum.TextXAlignment.Left
-        caption.Parent = col
-
-        local value = Instance.new("TextLabel")
-        value.Name = "Value"
-        value.BackgroundTransparency = 1
-        value.Position = UDim2.new(0, 0, 0, 14)
-        value.Size = UDim2.new(1, 0, 0, 18)
-        value.Font = Enum.Font.GothamBold
-        value.Text = "-"
-        value.TextSize = 15
-        value.TextColor3 = Color3.fromRGB(255, 255, 255)
-        value.TextXAlignment = Enum.TextXAlignment.Left
-        value.Parent = col
-
-        labels[title] = value
-        return col
+    local function NewLabel(parentObject, name, value, position, size, fontSize, color, bold)
+        local label = Instance.new("TextLabel")
+        label.Name = name
+        label.BackgroundTransparency = 1
+        label.Position = position
+        label.Size = size
+        label.Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
+        label.Text = value
+        label.TextSize = fontSize
+        label.TextColor3 = color or textColor
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextYAlignment = Enum.TextYAlignment.Center
+        label.TextTruncate = Enum.TextTruncate.AtEnd
+        label.Parent = parentObject
+        return label
     end
 
-    MakeColumn(1, "Bounty")
-    MakeColumn(2, "Runtime")
-
-    for i = 1, PANEL_COLUMNS - 1 do
-        local divider = Instance.new("Frame")
-        divider.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-        divider.BorderSizePixel = 0
-        divider.Position = UDim2.new(0, 6 + i * 134, 0, 8)
-        divider.Size = UDim2.new(0, 1, 0, 26)
-        divider.Parent = bar
+    local function NewCard(name, position, size)
+        local card = Instance.new("Frame")
+        card.Name = name
+        card.Position = position
+        card.Size = size
+        card.BackgroundColor3 = glass:Lerp(Color3.fromRGB(255, 255, 255), 0.07)
+        card.BackgroundTransparency = 0.12
+        card.BorderSizePixel = 0
+        card.Parent = panel
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1
+        stroke.Transparency = 0.78
+        stroke.Color = accent
+        stroke.Parent = card
+        return card
     end
 
-    return gui, labels
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.BackgroundTransparency = 1
+    header.Position = UDim2.fromOffset(14, 8)
+    header.Size = UDim2.new(1, -28, 0, 38)
+    header.Parent = panel
+
+    local function MacDot(x, color)
+        local dot = Instance.new("Frame")
+        dot.Size = UDim2.fromOffset(11, 11)
+        dot.Position = UDim2.fromOffset(x, 13)
+        dot.BackgroundColor3 = color
+        dot.BorderSizePixel = 0
+        dot.Parent = header
+        Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+    end
+    MacDot(2, Color3.fromRGB(255, 95, 86))
+    MacDot(20, Color3.fromRGB(255, 189, 46))
+    MacDot(38, Color3.fromRGB(39, 201, 63))
+
+    NewLabel(header, "Title", "Nidal Hub  /  Auto Bounty", UDim2.fromOffset(62, 0),
+        UDim2.new(0, 230, 1, 0), 14, textColor, true)
+
+    local statusPill = Instance.new("Frame")
+    statusPill.Name = "StatusPill"
+    statusPill.AnchorPoint = Vector2.new(1, 0.5)
+    statusPill.Position = UDim2.new(1, -2, 0.5, 0)
+    statusPill.Size = UDim2.fromOffset(112, 25)
+    statusPill.BackgroundColor3 = accent
+    statusPill.BackgroundTransparency = 0.78
+    statusPill.BorderSizePixel = 0
+    statusPill.Parent = header
+    Instance.new("UICorner", statusPill).CornerRadius = UDim.new(1, 0)
+    local statusDot = Instance.new("Frame")
+    statusDot.Position = UDim2.fromOffset(10, 9)
+    statusDot.Size = UDim2.fromOffset(7, 7)
+    statusDot.BackgroundColor3 = accent2
+    statusDot.BorderSizePixel = 0
+    statusDot.Parent = statusPill
+    Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
+    local statusText = NewLabel(statusPill, "Status", "IDLE", UDim2.fromOffset(24, 0),
+        UDim2.new(1, -28, 1, 0), 10, textColor, true)
+
+    local sessionCard = NewCard("SessionCard", UDim2.fromOffset(14, 54), UDim2.fromOffset(204, 206))
+    NewLabel(sessionCard, "SessionTitle", "SESSION", UDim2.fromOffset(14, 10),
+        UDim2.new(1, -28, 0, 16), 10, mutedColor, true)
+
+    local earnedValue = NewLabel(sessionCard, "BountyEarned", "+0", UDim2.fromOffset(14, 32),
+        UDim2.new(1, -28, 0, 34), 27, textColor, true)
+    NewLabel(sessionCard, "EarnedCaption", "Bounty earned", UDim2.fromOffset(14, 65),
+        UDim2.new(1, -28, 0, 16), 10, mutedColor, false)
+
+    local sessionDivider = Instance.new("Frame")
+    sessionDivider.Position = UDim2.fromOffset(14, 94)
+    sessionDivider.Size = UDim2.new(1, -28, 0, 1)
+    sessionDivider.BackgroundColor3 = accent
+    sessionDivider.BackgroundTransparency = 0.78
+    sessionDivider.BorderSizePixel = 0
+    sessionDivider.Parent = sessionCard
+
+    local runtimeValue = NewLabel(sessionCard, "Runtime", "00:00:00", UDim2.fromOffset(14, 108),
+        UDim2.new(1, -28, 0, 20), 15, textColor, true)
+    NewLabel(sessionCard, "RuntimeCaption", "TIME ELAPSED", UDim2.fromOffset(14, 130),
+        UDim2.new(1, -28, 0, 14), 9, mutedColor, true)
+    local totalBountyValue = NewLabel(sessionCard, "TotalBounty", "Total bounty: -", UDim2.fromOffset(14, 162),
+        UDim2.new(1, -28, 0, 18), 11, textColor, false)
+
+    local targetCard = NewCard("TargetCard", UDim2.fromOffset(230, 54), UDim2.fromOffset(326, 206))
+    NewLabel(targetCard, "TargetTitle", "TARGET", UDim2.fromOffset(14, 10),
+        UDim2.new(1, -28, 0, 16), 10, mutedColor, true)
+
+    local avatar = Instance.new("ImageLabel")
+    avatar.Name = "Avatar"
+    avatar.Position = UDim2.fromOffset(14, 34)
+    avatar.Size = UDim2.fromOffset(54, 54)
+    avatar.BackgroundColor3 = glass
+    avatar.BackgroundTransparency = 0.1
+    avatar.Image = ""
+    avatar.ScaleType = Enum.ScaleType.Crop
+    avatar.Parent = targetCard
+    Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+    local avatarStroke = Instance.new("UIStroke")
+    avatarStroke.Thickness = 1.4
+    avatarStroke.Color = accent
+    avatarStroke.Parent = avatar
+
+    local displayName = NewLabel(targetCard, "DisplayName", "No target selected",
+        UDim2.fromOffset(80, 34), UDim2.new(1, -94, 0, 23), 16, textColor, true)
+    local username = NewLabel(targetCard, "Username", "@waiting",
+        UDim2.fromOffset(80, 57), UDim2.new(1, -94, 0, 17), 11, mutedColor, false)
+    local userIdLabel = NewLabel(targetCard, "UserId", "User ID: -",
+        UDim2.fromOffset(80, 75), UDim2.new(1, -94, 0, 15), 9, mutedColor, false)
+
+    local function MakeStatRow(y, title)
+        NewLabel(targetCard, title .. "Title", title, UDim2.fromOffset(14, y),
+            UDim2.fromOffset(90, 17), 10, mutedColor, false)
+        return NewLabel(targetCard, title .. "Value", "-", UDim2.new(1, -112, 0, y),
+            UDim2.fromOffset(98, 17), 10, textColor, true)
+    end
+    local levelValue = MakeStatRow(103, "Level")
+    local distanceValue = MakeStatRow(122, "Distance")
+    local bountyValue = MakeStatRow(141, "Bounty")
+    local healthValue = MakeStatRow(160, "Health")
+
+    local healthBack = Instance.new("Frame")
+    healthBack.Position = UDim2.fromOffset(14, 184)
+    healthBack.Size = UDim2.new(1, -28, 0, 6)
+    healthBack.BackgroundColor3 = Color3.fromRGB(70, 75, 90)
+    healthBack.BackgroundTransparency = 0.35
+    healthBack.BorderSizePixel = 0
+    healthBack.Parent = targetCard
+    Instance.new("UICorner", healthBack).CornerRadius = UDim.new(1, 0)
+    local healthFill = Instance.new("Frame")
+    healthFill.Size = UDim2.fromScale(0, 1)
+    healthFill.BackgroundColor3 = Color3.fromRGB(55, 210, 135)
+    healthFill.BorderSizePixel = 0
+    healthFill.Parent = healthBack
+    Instance.new("UICorner", healthFill).CornerRadius = UDim.new(1, 0)
+
+    local footer = Instance.new("Frame")
+    footer.BackgroundTransparency = 1
+    footer.Position = UDim2.fromOffset(14, 270)
+    footer.Size = UDim2.new(1, -28, 0, 42)
+    footer.Parent = panel
+
+    local function MakeButton(name, title, position, size, primary)
+        local button = Instance.new("TextButton")
+        button.Name = name
+        button.Position = position
+        button.Size = size
+        button.BackgroundColor3 = primary and accent or glass:Lerp(Color3.fromRGB(255, 255, 255), 0.1)
+        button.BackgroundTransparency = primary and 0.04 or 0.22
+        button.BorderSizePixel = 0
+        button.AutoButtonColor = true
+        button.Font = Enum.Font.GothamBold
+        button.Text = title
+        button.TextSize = 12
+        button.TextColor3 = textColor
+        button.Parent = footer
+        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 10)
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1
+        stroke.Transparency = primary and 0.25 or 0.75
+        stroke.Color = primary and accent2 or accent
+        stroke.Parent = button
+        return button
+    end
+
+    local openHubButton = MakeButton("OpenHub", "Open Nidal Hub", UDim2.fromOffset(0, 0),
+        UDim2.fromOffset(150, 36), false)
+    local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.new(1, -150, 0, 0),
+        UDim2.fromOffset(150, 36), true)
+
+    -- Drag the dashboard by its title bar.
+    local UserInputService = game:GetService("UserInputService")
+    local dragging, dragInput, dragStart, startPosition = false, nil, nil, nil
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPosition = panel.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    header.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            local delta = input.Position - dragStart
+            panel.Position = UDim2.new(
+                startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    openHubButton.Activated:Connect(function()
+        Window:Toggle()
+    end)
+
+    skipButton.Activated:Connect(function()
+        local target = CurrentTarget
+        if not target then return end
+        TempSkipUntil[target] = tick() + TARGET_SKIP_TIME
+        ResetTarget()
+        TargetInvalidSince = nil
+        TargetLockStart = 0
+        NextTargetSwitch = 0
+    end)
+
+    local function ApplyDashboardTheme()
+        local current = WindUI.Theme or {}
+        local nextGlass = current.Glass or Color3.fromRGB(10, 13, 28)
+        local nextAccent = current.Accent or Color3.fromRGB(151, 105, 255)
+        local nextAccent2 = current.Accent2 or nextAccent
+        local nextText = current.Text or Color3.fromRGB(241, 245, 255)
+        local nextMuted = current.Placeholder or Color3.fromRGB(139, 151, 181)
+
+        panel.BackgroundColor3 = nextGlass
+        panelStroke.Color = nextAccent
+        panelGradient.Color = ColorSequence.new(nextAccent, nextAccent2)
+        statusPill.BackgroundColor3 = nextAccent
+        statusDot.BackgroundColor3 = nextAccent2
+        statusText.TextColor3 = nextText
+        earnedValue.TextColor3 = nextText
+        runtimeValue.TextColor3 = nextText
+        totalBountyValue.TextColor3 = nextText
+        displayName.TextColor3 = nextText
+        avatarStroke.Color = nextAccent
+        for _, label in ipairs({username, userIdLabel, levelValue, distanceValue, bountyValue, healthValue}) do
+            if label then label.TextColor3 = nextMuted end
+        end
+        for _, button in ipairs({openHubButton, skipButton}) do
+            button.TextColor3 = nextText
+        end
+        skipButton.BackgroundColor3 = nextAccent
+    end
+
+    WindUI:OnThemeChange(ApplyDashboardTheme)
+    ApplyDashboardTheme()
+
+    return gui, {
+        Earned = earnedValue,
+        Runtime = runtimeValue,
+        TotalBounty = totalBountyValue,
+        Status = statusText,
+        DisplayName = displayName,
+        Username = username,
+        UserId = userIdLabel,
+        Avatar = avatar,
+        Level = levelValue,
+        Distance = distanceValue,
+        Bounty = bountyValue,
+        Health = healthValue,
+        HealthFill = healthFill,
+        SkipButton = skipButton,
+    }
 end
 
 local InfoPanel, InfoLabels = CreateInfoPanel()
+local LastAvatarUserId = nil
 
-local function SetLabelText(label, text)
-    if not label or label.Text == text then return end
-    pcall(function() label.Text = text end)
+local function SetLabelText(label, value)
+    if not label then return end
+    local nextText = tostring(value)
+    if label.Text == nextText then return end
+    pcall(function() label.Text = nextText end)
+end
+
+local function GetTargetBounty(plr)
+    local stats = plr and plr:FindFirstChild("leaderstats")
+    local value = stats and (stats:FindFirstChild("Bounty/Honor") or stats:FindFirstChild("Bounty"))
+    return value and tonumber(value.Value) or nil
 end
 
 task.spawn(function()
     while true do
-        task.wait(0.5)
+        task.wait(0.4)
         local ok = pcall(function()
             if not InfoLabels then
                 InfoPanel, InfoLabels = CreateInfoPanel()
+                LastAvatarUserId = nil
                 if not InfoLabels then return end
             end
-            local current = GetMyBounty()
-            SetLabelText(InfoLabels["Bounty"], current and FormatNumber(current) or "-")
-            SetLabelText(InfoLabels["Runtime"], FormatRunTime(GetRunTime()))
+
+            local currentBounty = GetMyBounty()
+            SetLabelText(InfoLabels.Earned, "+" .. FormatNumber(GetEarnedBounty()))
+            SetLabelText(InfoLabels.Runtime, FormatRunTime(GetRunTime()))
+            SetLabelText(InfoLabels.TotalBounty, "Total bounty: " .. (currentBounty and FormatNumber(currentBounty) or "-"))
+
+            local target = CurrentTarget
+            local targetHumanoid = target and GetHumanoid(target)
+            local targetRoot = target and GetHRP(target)
+            local myRoot = GetHRP(LocalPlayer)
+
+            if target and target.Parent == Players and targetHumanoid and targetRoot then
+                SetLabelText(InfoLabels.Status, Settings.AutoBounty and "HUNTING" or "TARGET LOCKED")
+                SetLabelText(InfoLabels.DisplayName, target.DisplayName or target.Name)
+                SetLabelText(InfoLabels.Username, "@" .. target.Name)
+                SetLabelText(InfoLabels.UserId, "User ID: " .. tostring(target.UserId))
+                SetLabelText(InfoLabels.Level, "Level " .. tostring(GetLevel(target) or "-"))
+                local distance = myRoot and (targetRoot.Position - myRoot.Position).Magnitude or nil
+                SetLabelText(InfoLabels.Distance, distance and (tostring(math.floor(distance + 0.5)) .. " studs") or "-")
+                local targetBounty = GetTargetBounty(target)
+                SetLabelText(InfoLabels.Bounty, targetBounty and FormatNumber(targetBounty) or "Unknown")
+                local healthPercent = targetHumanoid.MaxHealth > 0
+                    and math.clamp(targetHumanoid.Health / targetHumanoid.MaxHealth * 100, 0, 100) or 0
+                SetLabelText(InfoLabels.Health, string.format("%.0f%%", healthPercent))
+                InfoLabels.HealthFill.Size = UDim2.fromScale(healthPercent / 100, 1)
+                InfoLabels.HealthFill.BackgroundColor3 = healthPercent <= 30
+                    and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(55, 210, 135)
+                InfoLabels.SkipButton.Active = true
+                InfoLabels.SkipButton.AutoButtonColor = true
+
+                if LastAvatarUserId ~= target.UserId then
+                    LastAvatarUserId = target.UserId
+                    InfoLabels.Avatar.Image = ""
+                    task.spawn(function()
+                        local thumbOk, imageUrl = pcall(function()
+                            return Players:GetUserThumbnailAsync(
+                                target.UserId,
+                                Enum.ThumbnailType.HeadShot,
+                                Enum.ThumbnailSize.Size100x100
+                            )
+                        end)
+                        if thumbOk and InfoLabels and InfoLabels.Avatar
+                            and InfoLabels.Avatar.Parent and CurrentTarget == target then
+                            InfoLabels.Avatar.Image = imageUrl
+                        end
+                    end)
+                end
+            else
+                SetLabelText(InfoLabels.Status, Settings.AutoBounty and "SEARCHING" or "IDLE")
+                SetLabelText(InfoLabels.DisplayName, "No target selected")
+                SetLabelText(InfoLabels.Username, "@waiting")
+                SetLabelText(InfoLabels.UserId, "User ID: -")
+                SetLabelText(InfoLabels.Level, "Level -")
+                SetLabelText(InfoLabels.Distance, "-")
+                SetLabelText(InfoLabels.Bounty, "-")
+                SetLabelText(InfoLabels.Health, "-")
+                InfoLabels.HealthFill.Size = UDim2.fromScale(0, 1)
+                InfoLabels.Avatar.Image = ""
+                InfoLabels.SkipButton.Active = false
+                InfoLabels.SkipButton.AutoButtonColor = false
+                LastAvatarUserId = nil
+            end
         end)
         if not ok then
-            LastCaughtError = "Info panel update error"
+            LastCaughtError = "Dashboard update error"
         end
     end
 end)
