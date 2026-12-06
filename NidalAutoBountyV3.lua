@@ -2181,7 +2181,7 @@ local function CreateInfoPanel()
         viewTargetCharacter = target.Character
         targetMissingSince = nil
         BeginCameraTransition(
-            (targetRoot.CFrame * CFrame.new(0, 16, 48)).Position,
+            (targetRoot.CFrame * CFrame.new(0, 30, 100)).Position,
             targetRoot.Position + Vector3.new(0, 2, 0),
             "follow",
             target
@@ -2344,7 +2344,7 @@ local function CreateInfoPanel()
             if target and target.Parent == Players and targetHumanoid
                 and targetHumanoid.Health > 0 and targetRoot and targetRoot.Parent then
                 local orbit = math.sin(os.clock() * 0.28) * 0.08
-                local offset = CFrame.new(0, 16, 48) * CFrame.Angles(0, orbit, 0)
+                local offset = CFrame.new(0, 30, 100) * CFrame.Angles(0, orbit, 0)
                 local desiredPosition = (targetRoot.CFrame * offset).Position
                 local focus = targetRoot.Position + Vector3.new(0, 2, 0)
                 local desiredCFrame = CFrame.lookAt(desiredPosition, focus)
