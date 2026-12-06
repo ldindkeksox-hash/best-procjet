@@ -341,8 +341,11 @@ local Settings = {
     AutoSaveConfig = true,
     SelectTeam = "Pirates",
     MaxStaySeconds = 360,
+    MainMenuTheme = "Nidal",
     MiniDashboardTheme = "Match Main Theme",
     MiniDashboardTransparency = 48,
+    AutoLoadNamedProfile = false,
+    LastNamedProfile = "",
     ConfigVersion = 2
 }
 
@@ -4583,6 +4586,7 @@ local CONFIG_FILE = CONFIG_FOLDER .. "/config_" .. ACCOUNT_TAG .. ".json"
 local CONFIG_FALLBACK_FILE = "AutoBountyMain_config_" .. ACCOUNT_TAG .. ".json"
 local PROFILE_FOLDER = CONFIG_FOLDER .. "/profiles_" .. ACCOUNT_TAG
 local PROFILE_INDEX_FILE = PROFILE_FOLDER .. "/profiles_index.json"
+local PROFILE_PREFERENCES_FILE = CONFIG_FOLDER .. "/profiles_autoload_" .. ACCOUNT_TAG .. ".json"
 
 local function EnsureConfigFolder()
     if type(isfolder) == "function" and type(makefolder) == "function" then
@@ -4642,8 +4646,13 @@ local SYNC_ITEMS = {
     { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
     { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
     { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end },
+    { "MainMenuTheme", "dropdown", function() return Settings.MainMenuTheme end },
     { "MiniDashboardTheme", "dropdown", function() return Settings.MiniDashboardTheme end },
-    { "MiniDashboardTransparency", "value", function() return Settings.MiniDashboardTransparency end }
+    { "MiniDashboardTransparency", "value", function() return Settings.MiniDashboardTransparency end },
+    { "AutoLoadNamedProfile", "toggle", function() return Settings.AutoLoadNamedProfile end },
+    { "LastNamedProfile", "dropdown", function()
+        return Settings.LastNamedProfile ~= "" and Settings.LastNamedProfile or nil
+    end }
 }
 
 for weaponTip, prefix in pairs({ Melee = "Melee", Sword = "Sword", ["Blox Fruit"] = "Fruit", Gun = "Gun" }) do
@@ -4898,7 +4907,9 @@ local function BuildProfileSnapshot()
     end
 
     for key, value in pairs(Settings) do
-        if not IsSkippedConfigKey(key) then
+        if not IsSkippedConfigKey(key)
+            and key ~= "AutoLoadNamedProfile"
+            and key ~= "LastNamedProfile" then
             snapshot[key] = CloneValue(value)
         end
     end
@@ -4971,6 +4982,49 @@ local function SaveNamedProfile(rawName)
         Duration = 3,
     })
     return true, name
+end
+
+local function SaveNamedProfilePreferences()
+    if type(writefile) ~= "function" or not EnsureProfileFolder() then
+        return false
+    end
+
+    local preferences = {
+        AutoLoadNamedProfile = Settings.AutoLoadNamedProfile == true,
+        LastNamedProfile = NormalizeProfileName(Settings.LastNamedProfile) or "",
+    }
+    local encodeOk, encoded = pcall(function()
+        return HttpService:JSONEncode(preferences)
+    end)
+    if not encodeOk then return false end
+
+    local writeOk = pcall(writefile, PROFILE_PREFERENCES_FILE, encoded)
+    return writeOk == true
+end
+
+local function LoadNamedProfilePreferences()
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then
+        return false
+    end
+
+    local checkOk, exists = pcall(isfile, PROFILE_PREFERENCES_FILE)
+    if not checkOk or not exists then return false end
+
+    local readOk, raw = pcall(readfile, PROFILE_PREFERENCES_FILE)
+    if not readOk or type(raw) ~= "string" or raw == "" then return false end
+
+    local decodeOk, preferences = pcall(function()
+        return HttpService:JSONDecode(raw)
+    end)
+    if not decodeOk or type(preferences) ~= "table" then return false end
+
+    if type(preferences.AutoLoadNamedProfile) == "boolean" then
+        Settings.AutoLoadNamedProfile = preferences.AutoLoadNamedProfile
+    end
+    if type(preferences.LastNamedProfile) == "string" then
+        Settings.LastNamedProfile = NormalizeProfileName(preferences.LastNamedProfile) or ""
+    end
+    return true
 end
 
 local function LoadNamedProfile(rawName)
@@ -5065,6 +5119,9 @@ local function LoadNamedProfile(rawName)
         pcall(ApplyTeam, Settings.SelectTeam)
     end
 
+    Settings.LastNamedProfile = name
+    SaveNamedProfilePreferences()
+
     WindUI:Notify({
         Title = "Named Profiles",
         Content = "Profile loaded: " .. name,
@@ -5073,6 +5130,8 @@ local function LoadNamedProfile(rawName)
     })
     return true
 end
+
+LoadNamedProfilePreferences()
 
 UI["WaterWalk"] = Tabs.Settings:Toggle({
     Title = "Water Walk / Water Protection",
@@ -5136,10 +5195,29 @@ local ProfileDropdown = Tabs.Settings:Dropdown({
     Title = "Saved Profiles",
     Desc = "Choose a profile to load",
     Values = ListNamedProfiles(),
+    Value = Settings.LastNamedProfile ~= "" and Settings.LastNamedProfile or nil,
     AllowNone = true,
     AutoSave = false,
     Callback = function(value)
         SelectedProfileName = type(value) == "string" and value or nil
+        Settings.LastNamedProfile = SelectedProfileName or ""
+        if not ConfigLoading then
+            SaveNamedProfilePreferences()
+        end
+    end,
+})
+UI["LastNamedProfile"] = ProfileDropdown
+
+UI["AutoLoadNamedProfile"] = Tabs.Settings:Toggle({
+    Title = "Auto Load Selected Profile",
+    Desc = "Automatically load the last selected named profile when the script starts",
+    Value = Settings.AutoLoadNamedProfile,
+    AutoSave = false,
+    Callback = function(value)
+        Settings.AutoLoadNamedProfile = value == true
+        if not ConfigLoading then
+            SaveNamedProfilePreferences()
+        end
     end,
 })
 
@@ -5170,6 +5248,9 @@ Tabs.Settings:Button({
     Callback = function()
         local ok, name = SaveNamedProfile(ProfileNameInput.Value)
         if ok and name then
+            Settings.LastNamedProfile = name
+            SelectedProfileName = name
+            SaveNamedProfilePreferences()
             ProfileNameInput:Set(name)
             RefreshNamedProfileList(name)
         end
@@ -5307,14 +5388,16 @@ Tabs.Settings:Section({
     Icon = "palette",
 })
 
-Tabs.Settings:Dropdown({
+UI["MainMenuTheme"] = Tabs.Settings:Dropdown({
     Title = "Color Theme",
     Desc = "Choose a menu color preset",
     Values = WindUI.ThemeOrder,
-    Value = WindUI:GetCurrentTheme(),
+    Value = Settings.MainMenuTheme or WindUI:GetCurrentTheme(),
     SearchBarEnabled = true,
     AutoSave = false,
     Callback = function(themeName)
+        if type(themeName) ~= "string" or not WindUI.Themes[themeName] then return end
+        Settings.MainMenuTheme = themeName
         WindUI:SetTheme(themeName)
     end
 })
@@ -5422,6 +5505,54 @@ task.spawn(function()
     end
 end)
 
+local function StartNamedProfileAutoLoad()
+    task.spawn(function()
+        task.wait(0.35)
+
+        -- Re-read the account-level preference after the ordinary config has loaded.
+        LoadNamedProfilePreferences()
+
+        ConfigLoading = true
+        RefreshNamedProfileList(Settings.LastNamedProfile ~= "" and Settings.LastNamedProfile or nil)
+        SyncUITo()
+        ConfigLoading = false
+
+        if not Settings.AutoLoadNamedProfile then return end
+
+        local profileName = NormalizeProfileName(Settings.LastNamedProfile)
+        if not profileName then
+            WindUI:Notify({
+                Title = "Named Profiles",
+                Content = "Auto-load is enabled, but no saved profile is selected.",
+                Type = "Warning",
+                Duration = 4,
+            })
+            return
+        end
+
+        local existsOk, exists = false, false
+        if type(isfile) == "function" then
+            existsOk, exists = pcall(isfile, ProfilePath(profileName))
+        end
+        if not existsOk or not exists then
+            WindUI:Notify({
+                Title = "Named Profiles",
+                Content = "The selected auto-load profile was not found: " .. profileName,
+                Type = "Warning",
+                Duration = 4,
+            })
+            return
+        end
+
+        SelectedProfileName = profileName
+        local loaded = LoadNamedProfile(profileName)
+        if loaded then
+            ProfileNameInput:Set(profileName)
+            RefreshNamedProfileList(profileName)
+        end
+    end)
+end
+
 Window:SelectTab(Tabs.Bounty.Index)
 
 if Settings.AutoLoadConfig then
@@ -5441,6 +5572,7 @@ if Settings.AutoLoadConfig then
         TeamConfigReady = true
         local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
         if ok then LastSavedSnapshot = snapshot end
+        StartNamedProfileAutoLoad()
     end)
 else
     ConfigLoading = false
@@ -5454,6 +5586,7 @@ else
         local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
         if ok then LastSavedSnapshot = snapshot end
     end
+    StartNamedProfileAutoLoad()
 end
 
 
