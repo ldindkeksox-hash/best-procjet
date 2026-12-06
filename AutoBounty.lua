@@ -3,7 +3,7 @@
 -- The original gameplay/configuration code remains hosted by RJR Hub.
 
 local AUTOBOUNTY_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
-local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/interface/main/Menu.lua"
+local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/UI/refs/heads/main/ui.lua"
 
 local function ReplaceExactlyOnce(source, oldText, newText, label)
     local first, last = string.find(source, oldText, 1, true)
@@ -90,9 +90,11 @@ local Window = WindUI:CreateWindow({
     Topbar = {
         ButtonsType = "Mac",
     },
+    Icon = "star",
+    IconThemed = true,
     OpenButton = {
         Title = "Nidal Hub",
-        Icon = "target",
+        Icon = "star",
         CornerRadius = UDim.new(0, 14),
         StrokeThickness = 2,
         Enabled = true,
@@ -121,7 +123,7 @@ local oldTabs = [=[local Tabs = {
 
 local newTabs = [=[local Tabs = {
     Discord = Window:Tab({ Title = "Discord", Icon = "message-circle" }),
-    Bounty = Window:Tab({ Title = "Main", Icon = "target" }),
+    Bounty = Window:Tab({ Title = T("自动赏金"), Icon = "target" }),
     Skills = Window:Tab({ Title = T("技能配置"), Icon = "sliders-horizontal" }),
     Attacks = Window:Tab({ Title = T("战斗设置"), Icon = "swords" }),
     ESP = Window:Tab({ Title = "ESP", Icon = "eye" }),
