@@ -341,6 +341,8 @@ local Settings = {
     AutoSaveConfig = true,
     SelectTeam = "Pirates",
     MaxStaySeconds = 360,
+    MiniDashboardTheme = "Match Main Theme",
+    MiniDashboardTransparency = 48,
     ConfigVersion = 2
 }
 
@@ -1815,6 +1817,14 @@ local function CreateInfoPanel()
     gui.Parent = parent
 
     local theme = WindUI.Theme or {}
+    if type(Settings.MiniDashboardTheme) == "string"
+        and Settings.MiniDashboardTheme ~= "Match Main Theme"
+        and WindUI.Themes and WindUI.Themes[Settings.MiniDashboardTheme] then
+        theme = WindUI.Themes[Settings.MiniDashboardTheme]
+    end
+    local dashboardTransparency = math.clamp(
+        (tonumber(Settings.MiniDashboardTransparency) or 48) / 100, 0.20, 0.80
+    )
     local glass = theme.Glass or Color3.fromRGB(10, 13, 28)
     local accent = theme.Accent or Color3.fromRGB(151, 105, 255)
     local accent2 = theme.Accent2 or Color3.fromRGB(30, 211, 235)
@@ -1828,7 +1838,7 @@ local function CreateInfoPanel()
     panel.Position = UDim2.new(0.21, 0, 0, 90)
     panel.Size = UDim2.fromOffset(570, 326)
     panel.BackgroundColor3 = glass
-    panel.BackgroundTransparency = 0.12
+    panel.BackgroundTransparency = dashboardTransparency
     panel.BorderSizePixel = 0
     panel.Parent = gui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
@@ -1865,13 +1875,15 @@ local function CreateInfoPanel()
         return label
     end
 
+    local dashboardCards = {}
+
     local function NewCard(name, position, size)
         local card = Instance.new("Frame")
         card.Name = name
         card.Position = position
         card.Size = size
         card.BackgroundColor3 = glass:Lerp(Color3.fromRGB(255, 255, 255), 0.07)
-        card.BackgroundTransparency = 0.12
+        card.BackgroundTransparency = math.clamp(dashboardTransparency - 0.10, 0.08, 0.75)
         card.BorderSizePixel = 0
         card.Parent = panel
         Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
@@ -1880,6 +1892,7 @@ local function CreateInfoPanel()
         stroke.Transparency = 0.78
         stroke.Color = accent
         stroke.Parent = card
+        table.insert(dashboardCards, card)
         return card
     end
 
@@ -2084,30 +2097,72 @@ local function CreateInfoPanel()
 
     local function ApplyDashboardTheme()
         local current = WindUI.Theme or {}
+        local selectedTheme = Settings.MiniDashboardTheme
+        if type(selectedTheme) == "string" and selectedTheme ~= "Match Main Theme"
+            and WindUI.Themes and WindUI.Themes[selectedTheme] then
+            current = WindUI.Themes[selectedTheme]
+        end
+
         local nextGlass = current.Glass or Color3.fromRGB(10, 13, 28)
         local nextAccent = current.Accent or Color3.fromRGB(151, 105, 255)
         local nextAccent2 = current.Accent2 or nextAccent
         local nextText = current.Text or Color3.fromRGB(241, 245, 255)
         local nextMuted = current.Placeholder or Color3.fromRGB(139, 151, 181)
+        local alpha = math.clamp(
+            (tonumber(Settings.MiniDashboardTransparency) or 48) / 100, 0.20, 0.80
+        )
 
         panel.BackgroundColor3 = nextGlass
+        panel.BackgroundTransparency = alpha
         panelStroke.Color = nextAccent
+        panelStroke.Transparency = math.clamp(0.08 + alpha * 0.18, 0.08, 0.25)
         panelGradient.Color = ColorSequence.new(nextAccent, nextAccent2)
+
+        for _, card in ipairs(dashboardCards) do
+            card.BackgroundColor3 = nextGlass:Lerp(Color3.fromRGB(255, 255, 255), 0.07)
+            card.BackgroundTransparency = math.clamp(alpha - 0.10, 0.08, 0.75)
+            local cardStroke = card:FindFirstChildOfClass("UIStroke")
+            if cardStroke then cardStroke.Color = nextAccent end
+        end
+
         statusPill.BackgroundColor3 = nextAccent
         statusDot.BackgroundColor3 = nextAccent2
-        statusText.TextColor3 = nextText
-        earnedValue.TextColor3 = nextText
-        runtimeValue.TextColor3 = nextText
-        totalBountyValue.TextColor3 = nextText
-        displayName.TextColor3 = nextText
+        sessionDivider.BackgroundColor3 = nextAccent
+        avatar.BackgroundColor3 = nextGlass
         avatarStroke.Color = nextAccent
-        for _, label in ipairs({username, userIdLabel, levelValue, distanceValue, bountyValue, healthValue}) do
-            if label then label.TextColor3 = nextMuted end
+        healthBack.BackgroundColor3 = nextGlass:Lerp(Color3.fromRGB(110, 120, 145), 0.38)
+
+        local mutedLabels = {
+            SessionTitle = true,
+            EarnedCaption = true,
+            RuntimeCaption = true,
+            TargetTitle = true,
+            Username = true,
+            UserId = true,
+            LevelTitle = true,
+            DistanceTitle = true,
+            BountyTitle = true,
+            HealthTitle = true,
+        }
+        for _, item in ipairs(panel:GetDescendants()) do
+            if item:IsA("TextLabel") then
+                item.TextColor3 = mutedLabels[item.Name] and nextMuted or nextText
+            end
         end
+
+        openHubButton.BackgroundColor3 = nextGlass:Lerp(Color3.fromRGB(255, 255, 255), 0.10)
+        openHubButton.BackgroundTransparency = math.clamp(alpha + 0.06, 0.18, 0.82)
+        skipButton.BackgroundColor3 = nextAccent
+        skipButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
+
         for _, button in ipairs({openHubButton, skipButton}) do
             button.TextColor3 = nextText
+            local buttonStroke = button:FindFirstChildOfClass("UIStroke")
+            if buttonStroke then
+                buttonStroke.Color = button == skipButton and nextAccent2 or nextAccent
+                buttonStroke.Transparency = button == skipButton and 0.25 or 0.68
+            end
         end
-        skipButton.BackgroundColor3 = nextAccent
     end
 
     WindUI:OnThemeChange(ApplyDashboardTheme)
@@ -2128,6 +2183,7 @@ local function CreateInfoPanel()
         Health = healthValue,
         HealthFill = healthFill,
         SkipButton = skipButton,
+        ApplyTheme = ApplyDashboardTheme,
     }
 end
 
@@ -4376,7 +4432,9 @@ local SYNC_ITEMS = {
     { "LockTimeBounty", "value", function() return Settings.LockTime end },
     { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
     { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
-    { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end }
+    { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end },
+    { "MiniDashboardTheme", "dropdown", function() return Settings.MiniDashboardTheme end },
+    { "MiniDashboardTransparency", "value", function() return Settings.MiniDashboardTransparency end }
 }
 
 for weaponTip, prefix in pairs({ Melee = "Melee", Sword = "Sword", ["Blox Fruit"] = "Fruit", Gun = "Gun" }) do
@@ -4504,6 +4562,9 @@ local function LoadConfig(silent)
     ConfigLoading = true
     SyncUITo()
     ConfigLoading = false
+    if InfoLabels and InfoLabels.ApplyTheme then
+        pcall(InfoLabels.ApplyTheme)
+    end
     if source ~= CONFIG_FILE then
         SaveConfig(true)
     end
@@ -4778,6 +4839,9 @@ local function LoadNamedProfile(rawName)
     ConfigLoading = true
     local syncOk, syncErr = pcall(SyncUITo)
     ConfigLoading = false
+    if InfoLabels and InfoLabels.ApplyTheme then
+        pcall(InfoLabels.ApplyTheme)
+    end
     if not syncOk then
         WindUI:Notify({
             Title = "Named Profiles",
@@ -5054,6 +5118,46 @@ Tabs.Settings:Slider({
     AutoSave = false,
     Callback = function(value)
         WindUI:SetTransparency(value / 100)
+    end
+})
+
+Tabs.Settings:Section({
+    Title = "Mini Dashboard",
+    Icon = "layout-dashboard",
+})
+
+local MiniDashboardThemeOptions = { "Match Main Theme" }
+for _, themeName in ipairs(WindUI.ThemeOrder or {}) do
+    table.insert(MiniDashboardThemeOptions, themeName)
+end
+
+UI["MiniDashboardTheme"] = Tabs.Settings:Dropdown({
+    Title = "Mini Dashboard Theme",
+    Desc = "Match the main menu or choose a separate color preset",
+    Values = MiniDashboardThemeOptions,
+    Value = Settings.MiniDashboardTheme,
+    SearchBarEnabled = true,
+    AutoSave = false,
+    Callback = function(themeName)
+        if type(themeName) ~= "string" then return end
+        Settings.MiniDashboardTheme = themeName
+        if InfoLabels and InfoLabels.ApplyTheme then
+            InfoLabels.ApplyTheme()
+        end
+    end
+})
+
+UI["MiniDashboardTransparency"] = Tabs.Settings:Slider({
+    Title = "Dashboard Transparency",
+    Desc = "Higher values make the mini dashboard more see-through",
+    Value = { Min = 20, Max = 80, Default = Settings.MiniDashboardTransparency },
+    Step = 1,
+    AutoSave = false,
+    Callback = function(value)
+        Settings.MiniDashboardTransparency = math.clamp(math.floor(tonumber(value) or 48), 20, 80)
+        if InfoLabels and InfoLabels.ApplyTheme then
+            InfoLabels.ApplyTheme()
+        end
     end
 })
 
