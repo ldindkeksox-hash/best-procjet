@@ -3,7 +3,7 @@
 -- The original gameplay/configuration code remains hosted by RJR Hub.
 
 local AUTOBOUNTY_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
-local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/UI/refs/heads/main/ui.lua"
+local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/interface/main/Menu.lua"
 
 local function ReplaceExactlyOnce(source, oldText, newText, label)
     local first, last = string.find(source, oldText, 1, true)
