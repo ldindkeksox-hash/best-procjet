@@ -1,10 +1,10 @@
 -- Nidal Hub UI edition for RJR Auto Bounty - loader v2.
 -- Only the UI dependency, window appearance and tab icons are changed.
--- RJR gameplay/configuration logic is downloaded unchanged from a pinned commit.
+-- RJR gameplay/configuration logic is downloaded from the repository main branch.
 
 local VERSION = "NIDAL-AUTOBOUNTY-UI-V2"
-local AUTOBOUNTY_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/9c4e91ee1112822b877b399dad079c3bd38b5ae6/AutoBounty"
-local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/UI/32830ecaeec95ecbcc88c324861c24023c5f473b/ui.lua"
+local AUTOBOUNTY_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
+local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/UI/refs/heads/main/ui.lua"
 
 print("[Nidal Hub] " .. VERSION .. " starting")
 
@@ -53,7 +53,7 @@ local ok, source = pcall(function()
 end)
 
 if not ok or type(source) ~= "string" or #source < 10000 then
-    error("[Nidal Hub V2] Could not download the pinned RJR source.", 0)
+    error("[Nidal Hub V2] Could not download the RJR source. Check the URL/network access.", 0)
 end
 
 local oldUiUrl = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/UI"
