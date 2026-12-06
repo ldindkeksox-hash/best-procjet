@@ -1824,13 +1824,20 @@ local function CreateInfoPanel()
     local panel = Instance.new("Frame")
     panel.Name = "Dashboard"
     panel.AnchorPoint = Vector2.new(0.5, 0.5)
-    panel.Position = UDim2.fromScale(0.5, 0.52)
+    -- Start in the red-marked area from the supplied screenshot (about 21% across, 21% down).
+    panel.Position = UDim2.fromScale(0.21, 0.212)
     panel.Size = UDim2.fromOffset(570, 326)
     panel.BackgroundColor3 = glass
     panel.BackgroundTransparency = 0.12
     panel.BorderSizePixel = 0
     panel.Parent = gui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
+
+    -- Scale the full dashboard proportionally so every card, label and button
+    -- keeps its layout while fitting the smaller area marked in the screenshot.
+    local panelScale = Instance.new("UIScale")
+    panelScale.Scale = 0.55
+    panelScale.Parent = panel
 
     local panelStroke = Instance.new("UIStroke")
     panelStroke.Thickness = 1.5
