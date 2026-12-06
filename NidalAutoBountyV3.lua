@@ -95,22 +95,132 @@ local Window = WindUI:CreateWindow({
     },
     Icon = "star",
     IconThemed = true,
+    -- The built-in button hides while the window is open.
+    -- A separate persistent button is created immediately below instead.
     OpenButton = {
-        Title = "Nidal Hub",
-        Icon = "star",
-        CornerRadius = UDim.new(0, 14),
-        StrokeThickness = 2,
-        Enabled = true,
-        OnlyMobile = false,
-        Draggable = true,
-        OnlyIcon = false,
-        Color = ColorSequence.new(
-            Color3.fromRGB(151, 105, 255),
-            Color3.fromRGB(30, 211, 235)
-        ),
+        Enabled = false,
     },
-    ToggleKey = Enum.KeyCode.RightShift,
+    ToggleKey = Enum.KeyCode.G,
 })
+
+WindUI:SetTransparency(0.76)
+
+-- Persistent top-center toggle, kept visible whether the menu is open or closed.
+do
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local previousGui = playerGui:FindFirstChild("NidalHubPersistentToggle")
+    if previousGui then
+        previousGui:Destroy()
+    end
+
+    local TweenService = game:GetService("TweenService")
+    local toggleGui = Instance.new("ScreenGui")
+    toggleGui.Name = "NidalHubPersistentToggle"
+    toggleGui.ResetOnSpawn = false
+    toggleGui.IgnoreGuiInset = true
+    toggleGui.DisplayOrder = 10006
+    toggleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    toggleGui.Parent = playerGui
+
+    local toggleButton = Instance.new("TextButton")
+    toggleButton.Name = "NidalHubToggleButton"
+    toggleButton.AnchorPoint = Vector2.new(0.5, 0)
+    toggleButton.Position = UDim2.new(0.5, 0, 0, 9)
+    toggleButton.Size = UDim2.fromOffset(154, 40)
+    toggleButton.BackgroundColor3 = WindUI.Theme.Glass
+    toggleButton.BackgroundTransparency = 0.22
+    toggleButton.BorderSizePixel = 0
+    toggleButton.AutoButtonColor = false
+    toggleButton.Text = "☆  Nidal Hub"
+    toggleButton.TextColor3 = WindUI.Theme.Text
+    toggleButton.Font = Enum.Font.GothamBold
+    toggleButton.TextSize = 14
+    toggleButton.ZIndex = 20
+    toggleButton.Parent = toggleGui
+
+    local buttonCorner = Instance.new("UICorner")
+    buttonCorner.CornerRadius = UDim.new(0, 13)
+    buttonCorner.Parent = toggleButton
+
+    local buttonStroke = Instance.new("UIStroke")
+    buttonStroke.Thickness = 1.8
+    buttonStroke.Transparency = 0.08
+    buttonStroke.Color = WindUI.Theme.Accent
+    buttonStroke.Parent = toggleButton
+
+    local strokeGradient = Instance.new("UIGradient")
+    strokeGradient.Color = ColorSequence.new(WindUI.Theme.Accent, WindUI.Theme.Accent2)
+    strokeGradient.Parent = buttonStroke
+
+    local backgroundGradient = Instance.new("UIGradient")
+    backgroundGradient.Color = ColorSequence.new(
+        WindUI.Theme.Glass:Lerp(WindUI.Theme.Accent, 0.26),
+        WindUI.Theme.Glass:Lerp(WindUI.Theme.Accent2, 0.22)
+    )
+    backgroundGradient.Rotation = 0
+    backgroundGradient.Parent = toggleButton
+
+    local buttonScale = Instance.new("UIScale")
+    buttonScale.Scale = 1
+    buttonScale.Parent = toggleButton
+
+    local function ApplyToggleTheme()
+        local theme = WindUI.Theme
+        if not theme then return end
+
+        local glass = theme.Glass or Color3.fromRGB(10, 13, 28)
+        local accent = theme.Accent or Color3.fromRGB(151, 105, 255)
+        local accent2 = theme.Accent2 or accent
+
+        toggleButton.BackgroundColor3 = glass
+        toggleButton.TextColor3 = theme.Text or Color3.fromRGB(241, 245, 255)
+        buttonStroke.Color = accent
+        strokeGradient.Color = ColorSequence.new(accent, accent2)
+        backgroundGradient.Color = ColorSequence.new(
+            glass:Lerp(accent, 0.26),
+            glass:Lerp(accent2, 0.22)
+        )
+    end
+
+    WindUI:OnThemeChange(ApplyToggleTheme)
+    ApplyToggleTheme()
+
+    local function animateScale(scale)
+        TweenService:Create(
+            buttonScale,
+            TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { Scale = scale }
+        ):Play()
+    end
+
+    toggleButton.MouseEnter:Connect(function()
+        animateScale(1.045)
+        TweenService:Create(buttonStroke, TweenInfo.new(0.16), { Transparency = 0 }):Play()
+        TweenService:Create(toggleButton, TweenInfo.new(0.16), { BackgroundTransparency = 0.14 }):Play()
+    end)
+
+    toggleButton.MouseLeave:Connect(function()
+        animateScale(1)
+        TweenService:Create(buttonStroke, TweenInfo.new(0.16), { Transparency = 0.08 }):Play()
+        TweenService:Create(toggleButton, TweenInfo.new(0.16), { BackgroundTransparency = 0.22 }):Play()
+    end)
+
+    toggleButton.Activated:Connect(function()
+        animateScale(0.96)
+        task.delay(0.08, function()
+            if buttonScale and buttonScale.Parent then
+                animateScale(1)
+            end
+        end)
+        Window:Toggle()
+    end)
+
+    Window:OnDestroy(function()
+        if toggleGui and toggleGui.Parent then
+            toggleGui:Destroy()
+        end
+    end)
+end
 
 local UI = {}
 
@@ -4227,6 +4337,46 @@ local function CopyToClipboard(text)
     end
     return false
 end
+
+Tabs.Settings:Section({
+    Title = "Appearance",
+    Icon = "palette",
+})
+
+Tabs.Settings:Dropdown({
+    Title = "Color Theme",
+    Desc = "Choose a menu color preset",
+    Values = WindUI.ThemeOrder,
+    Value = WindUI:GetCurrentTheme(),
+    SearchBarEnabled = true,
+    AutoSave = false,
+    Callback = function(themeName)
+        WindUI:SetTheme(themeName)
+    end
+})
+
+Tabs.Settings:Slider({
+    Title = "Glass Transparency",
+    Desc = "Adjust the menu background transparency",
+    Value = { Min = 45, Max = 90, Default = 76 },
+    Step = 1,
+    AutoSave = false,
+    Callback = function(value)
+        WindUI:SetTransparency(value / 100)
+    end
+})
+
+Tabs.Settings:Keybind({
+    Title = "Toggle Menu Key",
+    Desc = "Change the key used to open or close the menu",
+    Value = "G",
+    ChangedCallback = function(keyName)
+        local keyCode = Enum.KeyCode[keyName]
+        if keyCode then
+            Window:SetToggleKey(keyCode)
+        end
+    end
+})
 
 Tabs.Settings:Button({
     Title = "Export Config to Clipboard",
