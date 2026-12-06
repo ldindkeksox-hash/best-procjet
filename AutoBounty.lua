@@ -1,0 +1,139 @@
+-- Nidal Hub UI edition for RJR Auto Bounty.
+-- This wrapper changes only the UI loader and visual window settings.
+-- The original gameplay/configuration code remains hosted by RJR Hub.
+
+local AUTOBOUNTY_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
+local NIDAL_UI_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/UI/refs/heads/main/ui.lua"
+
+local function ReplaceExactlyOnce(source, oldText, newText, label)
+    local first, last = string.find(source, oldText, 1, true)
+    if not first then
+        error("[Nidal Hub] Could not apply UI patch: " .. label .. " (source changed?)", 0)
+    end
+    if string.find(source, oldText, last + 1, true) then
+        error("[Nidal Hub] UI patch is ambiguous: " .. label, 0)
+    end
+    return string.sub(source, 1, first - 1) .. newText .. string.sub(source, last + 1)
+end
+
+if type(loadstring) ~= "function" then
+    error("[Nidal Hub] This executor does not provide loadstring.", 0)
+end
+
+local ok, source = pcall(function()
+    return game:HttpGet(AUTOBOUNTY_URL)
+end)
+if not ok or type(source) ~= "string" or #source < 10000 then
+    error("[Nidal Hub] Could not download the RJR AutoBounty source.", 0)
+end
+
+-- Point RJR AutoBounty at your own Nidal/WindUI implementation.
+source = ReplaceExactlyOnce(
+    source,
+    "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/UI",
+    NIDAL_UI_URL,
+    "UI dependency"
+)
+
+-- Apply the Nidal Hub appearance while keeping AutoBountyMain as the
+-- settings folder, so the existing saved configuration path is unchanged.
+local oldWindow = [=[local Window = WindUI:CreateWindow({
+    Title = "Auto Bounty",
+    Author = T(".gg/rjrhub"),
+    Folder = "AutoBountyMain",
+    Size = UDim2.fromOffset(640, 520),
+    Theme = "Dark",
+    Font = "ComicNeueAngular",
+    HideSearchBar = true,
+    OpenButton = {
+        Title = "RJR Hub",
+        CornerRadius = UDim.new(1, 0),
+        StrokeThickness = 3,
+        Enabled = true,
+        OnlyMobile = false,
+        Draggable = true,
+        OnlyIcon = false,
+        Color = ColorSequence.new(
+            Color3.fromHex("#FF4444"),
+            Color3.fromHex("#FF8800")
+        )
+    }
+})]=]
+
+local newWindow = [=[WindUI:AddTheme({
+    Name = "Nidal",
+    Dark = true,
+    Glass = Color3.fromRGB(10, 13, 28),
+    Accent = Color3.fromRGB(151, 105, 255),
+    Accent2 = Color3.fromRGB(30, 211, 235),
+    Outline = Color3.fromRGB(103, 119, 164),
+    Text = Color3.fromRGB(241, 245, 255),
+    Placeholder = Color3.fromRGB(139, 151, 181),
+})
+WindUI:SetTheme("Nidal")
+
+local Window = WindUI:CreateWindow({
+    Title = "Nidal Hub",
+    Author = "NIDAL",
+    Folder = "AutoBountyMain",
+    Size = UDim2.fromOffset(760, 560),
+    MinSize = Vector2.new(620, 460),
+    MaxSize = Vector2.new(1100, 820),
+    SideBarWidth = 184,
+    Radius = 22,
+    Theme = "Nidal",
+    Font = "BuilderSans",
+    HideSearchBar = false,
+    ShowTabTitle = true,
+    Resizable = true,
+    Transparent = true,
+    Topbar = {
+        ButtonsType = "Mac",
+    },
+    OpenButton = {
+        Title = "Nidal Hub",
+        Icon = "target",
+        CornerRadius = UDim.new(0, 14),
+        StrokeThickness = 2,
+        Enabled = true,
+        OnlyMobile = false,
+        Draggable = true,
+        OnlyIcon = false,
+        Color = ColorSequence.new(
+            Color3.fromRGB(151, 105, 255),
+            Color3.fromRGB(30, 211, 235)
+        ),
+    },
+    ToggleKey = Enum.KeyCode.RightShift,
+})]=]
+
+source = ReplaceExactlyOnce(source, oldWindow, newWindow, "window layout")
+
+local oldTabs = [=[local Tabs = {
+    Discord = Window:Tab({ Title = "Discord" }),
+    Bounty = Window:Tab({ Title = T("自动赏金") }),
+    Skills = Window:Tab({ Title = T("技能配置") }),
+    Attacks = Window:Tab({ Title = T("战斗设置") }),
+    ESP = Window:Tab({ Title = "ESP" }),
+    Server = Window:Tab({ Title = T("服务器") }),
+    Settings = Window:Tab({ Title = T("设置") })
+}]=]
+
+local newTabs = [=[local Tabs = {
+    Discord = Window:Tab({ Title = "Discord", Icon = "message-circle" }),
+    Bounty = Window:Tab({ Title = "Main", Icon = "target" }),
+    Skills = Window:Tab({ Title = T("技能配置"), Icon = "sliders-horizontal" }),
+    Attacks = Window:Tab({ Title = T("战斗设置"), Icon = "swords" }),
+    ESP = Window:Tab({ Title = "ESP", Icon = "eye" }),
+    Server = Window:Tab({ Title = T("服务器"), Icon = "server" }),
+    Settings = Window:Tab({ Title = T("设置"), Icon = "settings" })
+}]=]
+
+source = ReplaceExactlyOnce(source, oldTabs, newTabs, "tab navigation")
+
+local compiled, compileError = loadstring(source)
+if type(compiled) ~= "function" then
+    error("[Nidal Hub] Patched AutoBounty did not compile: " .. tostring(compileError), 0)
+end
+
+return compiled()
