@@ -2048,6 +2048,200 @@ local function CreateInfoPanel()
         UDim2.fromOffset(150, 36), false)
     local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.new(1, -150, 0, 0),
         UDim2.fromOffset(150, 36), true)
+    local viewButton = MakeButton("ViewToggle", "VIEW OFF", UDim2.new(0.5, -55, 0, 0),
+        UDim2.fromOffset(110, 36), false)
+    viewButton.TextSize = 11
+    viewButton.Active = true
+
+    -- Visual-only cinematic camera: the player's character is never moved.
+    local VIEW_BIND_NAME = "NidalDashboardCinematicView"
+    pcall(function() RunService:UnbindFromRenderStep(VIEW_BIND_NAME) end)
+    local viewEnabled, viewState = false, "off"
+    local viewTransition, savedCameraState, viewTarget, targetMissingSince = nil, nil, nil, nil
+
+    local function RestorePlayerCamera()
+        pcall(function() RunService:UnbindFromRenderStep(VIEW_BIND_NAME) end)
+        local camera, saved = Workspace.CurrentCamera, savedCameraState
+        if camera and saved then
+            pcall(function()
+                local subject = saved.CameraSubject
+                if subject and subject.Parent then
+                    camera.CameraSubject = subject
+                else
+                    local humanoid = GetHumanoid(LocalPlayer)
+                    if humanoid then camera.CameraSubject = humanoid end
+                end
+                camera.FieldOfView = saved.FieldOfView or 70
+                if saved.CameraType == Enum.CameraType.Scriptable and saved.CFrame then
+                    camera.CFrame = saved.CFrame
+                end
+                camera.CameraType = saved.CameraType or Enum.CameraType.Custom
+            end)
+        end
+        savedCameraState, viewTransition, viewTarget, targetMissingSince = nil, nil, nil, nil
+        viewEnabled, viewState = false, "off"
+        viewButton.Text = "VIEW OFF"
+        viewButton.BackgroundColor3 = glass:Lerp(Color3.fromRGB(255, 255, 255), 0.10)
+        viewButton.BackgroundTransparency = 0.22
+    end
+
+    local function BeginCameraTransition(destinationPosition, destinationFocus, nextState)
+        local camera = Workspace.CurrentCamera
+        if not camera then
+            if nextState == "restore" then RestorePlayerCamera() end
+            return
+        end
+        local startCFrame = camera.CFrame
+        local startPosition = startCFrame.Position
+        local delta = destinationPosition - startPosition
+        local distance = delta.Magnitude
+        local direction = distance > 0.01 and delta.Unit or Vector3.new(0, 0, -1)
+        local flatDirection = Vector3.new(direction.X, 0, direction.Z)
+        if flatDirection.Magnitude < 0.01 then
+            flatDirection = Vector3.new(0, 0, -1)
+        else
+            flatDirection = flatDirection.Unit
+        end
+        local side = Vector3.new(-flatDirection.Z, 0, flatDirection.X)
+        local arcHeight = math.clamp(distance * 0.12, 24, 650)
+        local sideArc = math.clamp(distance * 0.045, 8, 150)
+        local p0 = startPosition
+        local p1 = startPosition + delta * 0.28 + Vector3.new(0, arcHeight, 0) + side * sideArc
+        local p2 = destinationPosition - delta * 0.25
+            + Vector3.new(0, arcHeight * 0.74, 0) - side * (sideArc * 0.55)
+        local startFocus = camera.Focus.Position
+        if (startFocus - startPosition).Magnitude < 1 then
+            startFocus = startPosition + startCFrame.LookVector * 40
+        end
+        viewTransition = {
+            StartedAt = os.clock(),
+            Duration = math.clamp(0.68 + distance / 16000, 0.72, 1.65),
+            P0 = p0, P1 = p1, P2 = p2, P3 = destinationPosition,
+            FocusFrom = startFocus, FocusTo = destinationFocus,
+            BaseFov = camera.FieldOfView, NextState = nextState,
+        }
+        viewState = "transition"
+        camera.CameraType = Enum.CameraType.Scriptable
+    end
+
+    local function BezierPoint(p0, p1, p2, p3, t)
+        local u = 1 - t
+        return p0 * (u * u * u) + p1 * (3 * u * u * t)
+            + p2 * (3 * u * t * t) + p3 * (t * t * t)
+    end
+
+    local function StartViewOn()
+        local target = CurrentTarget
+        local targetRoot = target and GetHRP(target)
+        local camera = Workspace.CurrentCamera
+        if not target or not targetRoot or not camera then
+            viewButton.Text = "NO TARGET"
+            task.delay(1, function()
+                if viewButton and viewButton.Parent and not viewEnabled then viewButton.Text = "VIEW OFF" end
+            end)
+            return
+        end
+        savedCameraState = {
+            CameraType = camera.CameraType,
+            CameraSubject = camera.CameraSubject,
+            FieldOfView = camera.FieldOfView,
+            CFrame = camera.CFrame,
+        }
+        viewEnabled, viewTarget, targetMissingSince = true, target, nil
+        viewButton.Text = "VIEW ON"
+        viewButton.BackgroundColor3 = accent
+        viewButton.BackgroundTransparency = 0.05
+        camera.CameraType = Enum.CameraType.Scriptable
+        BeginCameraTransition(
+            (targetRoot.CFrame * CFrame.new(0, 8, 22)).Position,
+            targetRoot.Position + Vector3.new(0, 2, 0),
+            "follow"
+        )
+    end
+
+    local function StartViewOff()
+        if not savedCameraState then RestorePlayerCamera() return end
+        viewEnabled = false
+        viewButton.Text = "VIEW OFF"
+        viewButton.BackgroundTransparency = 0.22
+        local ownRoot = GetHRP(LocalPlayer)
+        if ownRoot then
+            BeginCameraTransition(
+                (ownRoot.CFrame * CFrame.new(0, 7, 16)).Position,
+                ownRoot.Position + Vector3.new(0, 2, 0),
+                "restore"
+            )
+        else
+            RestorePlayerCamera()
+        end
+    end
+
+    local function ToggleView()
+        if viewEnabled then StartViewOff() else StartViewOn() end
+    end
+
+    RunService:BindToRenderStep(VIEW_BIND_NAME, Enum.RenderPriority.Camera.Value + 1, function(deltaTime)
+        local camera = Workspace.CurrentCamera
+        if not camera or not savedCameraState then return end
+        if camera.CameraType ~= Enum.CameraType.Scriptable then
+            camera.CameraType = Enum.CameraType.Scriptable
+        end
+        if viewState == "transition" and viewTransition then
+            local transition = viewTransition
+            local rawT = math.clamp((os.clock() - transition.StartedAt) / transition.Duration, 0, 1)
+            local easedT = rawT * rawT * (3 - 2 * rawT)
+            local position = BezierPoint(transition.P0, transition.P1, transition.P2, transition.P3, easedT)
+            local focus = transition.FocusFrom:Lerp(transition.FocusTo, easedT)
+            local roll = math.sin(rawT * math.pi) * math.rad(4)
+            camera.CFrame = CFrame.lookAt(position, focus) * CFrame.Angles(0, 0, roll)
+            camera.Focus = CFrame.new(focus)
+            camera.FieldOfView = transition.BaseFov + 6 * math.sin(rawT * math.pi)
+            if rawT >= 1 then
+                camera.CFrame = CFrame.lookAt(transition.P3, transition.FocusTo)
+                camera.Focus = CFrame.new(transition.FocusTo)
+                if transition.NextState == "follow" and viewEnabled then
+                    viewState, viewTransition = "follow", nil
+                else
+                    RestorePlayerCamera()
+                end
+            end
+        elseif viewState == "follow" and viewEnabled then
+            local target = CurrentTarget
+            local targetRoot = target and GetHRP(target)
+            if target and targetRoot and target.Parent == Players then
+                targetMissingSince = nil
+                if target ~= viewTarget then
+                    viewTarget = target
+                    BeginCameraTransition(
+                        (targetRoot.CFrame * CFrame.new(0, 8, 22)).Position,
+                        targetRoot.Position + Vector3.new(0, 2, 0),
+                        "follow"
+                    )
+                else
+                    local orbit = math.sin(os.clock() * 0.28) * 0.08
+                    local offset = CFrame.new(0, 8, 22) * CFrame.Angles(0, orbit, 0)
+                    local desiredPosition = (targetRoot.CFrame * offset).Position
+                    local focus = targetRoot.Position + Vector3.new(0, 2, 0)
+                    local desiredCFrame = CFrame.lookAt(desiredPosition, focus)
+                    local smooth = 1 - math.exp(-8 * math.max(deltaTime, 0))
+                    camera.CFrame = camera.CFrame:Lerp(desiredCFrame, smooth)
+                    camera.Focus = CFrame.new(focus)
+                    camera.FieldOfView = camera.FieldOfView
+                        + (savedCameraState.FieldOfView - camera.FieldOfView) * smooth
+                end
+            else
+                targetMissingSince = targetMissingSince or os.clock()
+                if os.clock() - targetMissingSince >= 1.8 then StartViewOff() end
+            end
+        end
+    end)
+
+    viewButton.Activated:Connect(ToggleView)
+
+    gui.Destroying:Connect(function()
+        if savedCameraState then RestorePlayerCamera()
+        else pcall(function() RunService:UnbindFromRenderStep(VIEW_BIND_NAME) end) end
+    end)
 
     -- Drag the dashboard by its title bar.
     local UserInputService = game:GetService("UserInputService")
@@ -2154,8 +2348,12 @@ local function CreateInfoPanel()
         openHubButton.BackgroundTransparency = math.clamp(alpha + 0.06, 0.18, 0.82)
         skipButton.BackgroundColor3 = nextAccent
         skipButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
+        viewButton.BackgroundColor3 = viewEnabled
+            and nextAccent or nextGlass:Lerp(Color3.fromRGB(255, 255, 255), 0.10)
+        viewButton.BackgroundTransparency = viewEnabled
+            and 0.05 or math.clamp(alpha + 0.06, 0.18, 0.82)
 
-        for _, button in ipairs({openHubButton, skipButton}) do
+        for _, button in ipairs({openHubButton, skipButton, viewButton}) do
             button.TextColor3 = nextText
             local buttonStroke = button:FindFirstChildOfClass("UIStroke")
             if buttonStroke then
@@ -2183,6 +2381,7 @@ local function CreateInfoPanel()
         Health = healthValue,
         HealthFill = healthFill,
         SkipButton = skipButton,
+        ViewButton = viewButton,
         ApplyTheme = ApplyDashboardTheme,
     }
 end
@@ -2241,6 +2440,11 @@ task.spawn(function()
                     and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(55, 210, 135)
                 InfoLabels.SkipButton.Active = true
                 InfoLabels.SkipButton.AutoButtonColor = true
+                InfoLabels.ViewButton.Active = true
+                InfoLabels.ViewButton.AutoButtonColor = true
+                if not viewEnabled and InfoLabels.ViewButton.Text == "NO TARGET" then
+                    InfoLabels.ViewButton.Text = "VIEW OFF"
+                end
 
                 if LastAvatarUserId ~= target.UserId then
                     LastAvatarUserId = target.UserId
@@ -2272,6 +2476,11 @@ task.spawn(function()
                 InfoLabels.Avatar.Image = ""
                 InfoLabels.SkipButton.Active = false
                 InfoLabels.SkipButton.AutoButtonColor = false
+                InfoLabels.ViewButton.Active = viewEnabled
+                InfoLabels.ViewButton.AutoButtonColor = viewEnabled
+                if not viewEnabled then
+                    InfoLabels.ViewButton.Text = "VIEW OFF"
+                end
                 LastAvatarUserId = nil
             end
         end)
