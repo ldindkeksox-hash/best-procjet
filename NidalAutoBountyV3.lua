@@ -3997,6 +3997,8 @@ end
 local ACCOUNT_TAG = GetAccountTag()
 local CONFIG_FILE = CONFIG_FOLDER .. "/config_" .. ACCOUNT_TAG .. ".json"
 local CONFIG_FALLBACK_FILE = "AutoBountyMain_config_" .. ACCOUNT_TAG .. ".json"
+local PROFILE_FOLDER = CONFIG_FOLDER .. "/profiles_" .. ACCOUNT_TAG
+local PROFILE_INDEX_FILE = PROFILE_FOLDER .. "/profiles_index.json"
 
 local function EnsureConfigFolder()
     if type(isfolder) == "function" and type(makefolder) == "function" then
@@ -4189,6 +4191,297 @@ local function LoadConfig(silent)
     return true
 end
 
+-- Named profiles are stored separately from the existing quick-save config.
+local function EnsureProfileFolder()
+    EnsureConfigFolder()
+
+    if type(isfolder) == "function" then
+        local checkOk, exists = pcall(isfolder, PROFILE_FOLDER)
+        if checkOk and exists then return true end
+    end
+
+    if type(makefolder) ~= "function" then return false end
+    local makeOk = pcall(makefolder, PROFILE_FOLDER)
+    if makeOk then return true end
+
+    if type(isfolder) == "function" then
+        local checkOk, exists = pcall(isfolder, PROFILE_FOLDER)
+        return checkOk and exists == true
+    end
+    return false
+end
+
+local function NormalizeProfileName(rawName)
+    if type(rawName) ~= "string" then return nil end
+
+    local name = rawName:gsub("^%s+", ""):gsub("%s+$", "")
+    name = name:gsub("[^%w _%-]", "")
+    name = name:gsub("%s+", " ")
+    name = name:sub(1, 32):gsub("^%s+", ""):gsub("%s+$", "")
+
+    if name == "" or string.lower(name) == "profiles_index" then
+        return nil
+    end
+    return name
+end
+
+local function ProfilePath(name)
+    return PROFILE_FOLDER .. "/" .. name .. ".json"
+end
+
+local function AddProfileName(names, seen, rawName)
+    local name = NormalizeProfileName(rawName)
+    if not name or seen[name] then return end
+
+    local path = ProfilePath(name)
+    if type(isfile) == "function" then
+        local checkOk, exists = pcall(isfile, path)
+        if not checkOk or not exists then return end
+    end
+
+    seen[name] = true
+    table.insert(names, name)
+end
+
+local function ListNamedProfiles()
+    local names, seen = {}, {}
+    if not EnsureProfileFolder() then return names end
+
+    -- Read the index first; this does not depend on executor listfiles support.
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local indexExists = false
+        local checkOk, exists = pcall(isfile, PROFILE_INDEX_FILE)
+        indexExists = checkOk and exists == true
+        if indexExists then
+            local readOk, raw = pcall(readfile, PROFILE_INDEX_FILE)
+            if readOk and type(raw) == "string" and raw ~= "" then
+                local decodeOk, savedNames = pcall(function()
+                    return HttpService:JSONDecode(raw)
+                end)
+                if decodeOk and type(savedNames) == "table" then
+                    for _, name in ipairs(savedNames) do
+                        AddProfileName(names, seen, name)
+                    end
+                end
+            end
+        end
+    end
+
+    -- Also discover existing profile files if listfiles is available.
+    if type(listfiles) == "function" then
+        local listOk, files = pcall(listfiles, PROFILE_FOLDER)
+        if listOk and type(files) == "table" then
+            for _, filePath in ipairs(files) do
+                local normalizedPath = tostring(filePath):gsub("\\", "/")
+                local fileName = normalizedPath:match("([^/]+)%.json$")
+                if fileName and string.lower(fileName) ~= "profiles_index" then
+                    AddProfileName(names, seen, fileName)
+                end
+            end
+        end
+    end
+
+    table.sort(names, function(a, b)
+        return string.lower(a) < string.lower(b)
+    end)
+    return names
+end
+
+local function SaveProfileIndex(names)
+    if type(writefile) ~= "function" then return false end
+    local ok, encoded = pcall(function()
+        return HttpService:JSONEncode(names)
+    end)
+    if not ok then return false end
+    return pcall(writefile, PROFILE_INDEX_FILE, encoded)
+end
+
+local function BuildProfileSnapshot()
+    local snapshot = {}
+
+    local function CloneValue(value)
+        if type(value) ~= "table" then return value end
+        local copy = {}
+        for key, nested in pairs(value) do
+            copy[key] = CloneValue(nested)
+        end
+        return copy
+    end
+
+    for key, value in pairs(Settings) do
+        if not IsSkippedConfigKey(key) then
+            snapshot[key] = CloneValue(value)
+        end
+    end
+    return snapshot
+end
+
+local function SaveNamedProfile(rawName)
+    local name = NormalizeProfileName(rawName)
+    if not name then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Enter a valid profile name first.",
+            Type = "Warning",
+            Duration = 3,
+        })
+        return false
+    end
+
+    if type(writefile) ~= "function" or not EnsureProfileFolder() then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "The executor could not create the profiles folder.",
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    local ok, encoded = pcall(function()
+        return HttpService:JSONEncode(BuildProfileSnapshot())
+    end)
+    if not ok then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Could not serialize this profile: " .. tostring(encoded),
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    local writeOk, writeErr = pcall(writefile, ProfilePath(name), encoded)
+    if not writeOk then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Could not save profile: " .. tostring(writeErr),
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    local names = ListNamedProfiles()
+    local found = false
+    for _, existing in ipairs(names) do
+        if existing == name then found = true break end
+    end
+    if not found then
+        table.insert(names, name)
+        table.sort(names, function(a, b)
+            return string.lower(a) < string.lower(b)
+        end)
+    end
+    SaveProfileIndex(names)
+
+    WindUI:Notify({
+        Title = "Named Profiles",
+        Content = "Profile saved: " .. name,
+        Type = "Success",
+        Duration = 3,
+    })
+    return true, name
+end
+
+local function LoadNamedProfile(rawName)
+    local name = NormalizeProfileName(rawName)
+    if not name then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Select a saved profile first.",
+            Type = "Warning",
+            Duration = 3,
+        })
+        return false
+    end
+
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "The executor does not support reading saved files.",
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    local path = ProfilePath(name)
+    local existsOk, exists = pcall(isfile, path)
+    if not existsOk or not exists then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Profile not found: " .. name,
+            Type = "Warning",
+            Duration = 3,
+        })
+        return false
+    end
+
+    local readOk, raw = pcall(readfile, path)
+    if not readOk or type(raw) ~= "string" or raw == "" then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Could not read profile: " .. name,
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    local decodeOk, data = pcall(function()
+        return HttpService:JSONDecode(raw)
+    end)
+    if not decodeOk or type(data) ~= "table" then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "This profile file is invalid.",
+            Type = "Error",
+            Duration = 4,
+        })
+        return false
+    end
+
+    ApplyConfigTable(data)
+    ApplyPlayerRange(Settings.HopPlayerRange)
+    ApplyBountyRange(Settings.HopBountyRange)
+
+    local loadedVersion = tonumber(data.ConfigVersion) or 1
+    if loadedVersion < 2 then
+        for _, holds in pairs(Settings.Hold) do
+            for key in pairs(holds) do
+                holds[key] = DEFAULT_SKILL_HOLD
+            end
+        end
+        Settings.ConfigVersion = 2
+    end
+
+    ConfigLoading = true
+    local syncOk, syncErr = pcall(SyncUITo)
+    ConfigLoading = false
+    if not syncOk then
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Profile loaded, but some controls could not refresh: " .. tostring(syncErr),
+            Type = "Warning",
+            Duration = 5,
+        })
+        return false
+    end
+
+    if TeamConfigReady then
+        pcall(ApplyTeam, Settings.SelectTeam)
+    end
+
+    WindUI:Notify({
+        Title = "Named Profiles",
+        Content = "Profile loaded: " .. name,
+        Type = "Success",
+        Duration = 3,
+    })
+    return true
+end
+
 UI["WaterWalk"] = Tabs.Settings:Toggle({
     Title = "Water Walk / Water Protection",
     Desc = "Thickens the water plane and protects chase/Soru destinations",
@@ -4233,6 +4526,85 @@ UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
 Tabs.Settings:Button({
     Title = "Save Config",
     Callback = function() SaveConfig(false) end
+})
+
+AddSeparator(Tabs.Settings, "Named Profiles")
+
+local ProfileNameInput = Tabs.Settings:Input({
+    Title = "Profile Name",
+    Desc = "Enter a name for the current settings",
+    Placeholder = "e.g. PvP Setup",
+    Value = "",
+    MaxLength = 32,
+    AutoSave = false,
+})
+
+local SelectedProfileName = nil
+local ProfileDropdown = Tabs.Settings:Dropdown({
+    Title = "Saved Profiles",
+    Desc = "Choose a profile to load",
+    Values = ListNamedProfiles(),
+    AllowNone = true,
+    AutoSave = false,
+    Callback = function(value)
+        SelectedProfileName = type(value) == "string" and value or nil
+    end,
+})
+
+local function RefreshNamedProfileList(preferredName)
+    local names = ListNamedProfiles()
+    if preferredName then
+        local found = false
+        for _, name in ipairs(names) do
+            if name == preferredName then found = true break end
+        end
+        if not found then table.insert(names, preferredName) end
+        table.sort(names, function(a, b)
+            return string.lower(a) < string.lower(b)
+        end)
+    end
+
+    ProfileDropdown:Refresh(names)
+    if preferredName then
+        ProfileDropdown:Select(preferredName)
+    end
+    return #names
+end
+
+Tabs.Settings:Button({
+    Title = "Save Named Profile",
+    Desc = "Save the current settings under the name above",
+    AutoSave = false,
+    Callback = function()
+        local ok, name = SaveNamedProfile(ProfileNameInput.Value)
+        if ok and name then
+            ProfileNameInput:Set(name)
+            RefreshNamedProfileList(name)
+        end
+    end
+})
+
+Tabs.Settings:Button({
+    Title = "Refresh Profile List",
+    AutoSave = false,
+    Callback = function()
+        local count = RefreshNamedProfileList()
+        WindUI:Notify({
+            Title = "Named Profiles",
+            Content = "Found " .. tostring(count) .. " saved profile(s).",
+            Type = "Info",
+            Duration = 3,
+        })
+    end
+})
+
+Tabs.Settings:Button({
+    Title = "Load Selected Profile",
+    Desc = "Apply the profile selected in Saved Profiles",
+    AutoSave = false,
+    Callback = function()
+        LoadNamedProfile(SelectedProfileName)
+    end
 })
 
 local ConfigExport = {}
