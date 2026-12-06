@@ -1825,7 +1825,7 @@ local function CreateInfoPanel()
     panel.Name = "Dashboard"
     panel.AnchorPoint = Vector2.new(0.5, 0.5)
     -- Start in the red-marked area from the supplied screenshot (about 21% across, 21% down).
-    panel.Position = UDim2.fromScale(0.21, 0.212)
+    panel.Position = UDim2.new(0.21, 0, 0, 90)
     panel.Size = UDim2.fromOffset(570, 326)
     panel.BackgroundColor3 = glass
     panel.BackgroundTransparency = 0.12
