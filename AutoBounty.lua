@@ -16,6 +16,33 @@ local function ReplaceExactlyOnce(source, oldText, newText, label)
     return string.sub(source, 1, first - 1) .. newText .. string.sub(source, last + 1)
 end
 
+-- Some source files repeat the UI URL in both the loader and its fallback
+-- warning. Replace every exact occurrence without treating URL dots as patterns.
+local function ReplaceAll(source, oldText, newText, label)
+    local output = {}
+    local cursor = 1
+    local replacements = 0
+
+    while true do
+        local first, last = string.find(source, oldText, cursor, true)
+        if not first then
+            table.insert(output, string.sub(source, cursor))
+            break
+        end
+
+        table.insert(output, string.sub(source, cursor, first - 1))
+        table.insert(output, newText)
+        cursor = last + 1
+        replacements += 1
+    end
+
+    if replacements == 0 then
+        error("[Nidal Hub] Could not apply UI patch: " .. label .. " (source changed?)", 0)
+    end
+
+    return table.concat(output), replacements
+end
+
 if type(loadstring) ~= "function" then
     error("[Nidal Hub] This executor does not provide loadstring.", 0)
 end
@@ -28,7 +55,7 @@ if not ok or type(source) ~= "string" or #source < 10000 then
 end
 
 -- Point RJR AutoBounty at your own Nidal/WindUI implementation.
-source = ReplaceExactlyOnce(
+source = ReplaceAll(
     source,
     "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/UI",
     NIDAL_UI_URL,
