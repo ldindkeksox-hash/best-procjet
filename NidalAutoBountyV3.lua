@@ -2048,13 +2048,18 @@ local function CreateInfoPanel()
     end
 
     local openHubButton = MakeButton("OpenHub", "Open Nidal Hub", UDim2.fromOffset(0, 0),
-        UDim2.fromOffset(150, 36), false)
-    local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.new(1, -150, 0, 0),
-        UDim2.fromOffset(150, 36), true)
-    local viewButton = MakeButton("ViewToggle", "VIEW OFF", UDim2.new(0.5, -55, 0, 0),
-        UDim2.fromOffset(110, 36), false)
-    viewButton.TextSize = 11
+        UDim2.fromOffset(126, 36), false)
+    local viewButton = MakeButton("ViewToggle", "VIEW OFF", UDim2.fromOffset(134, 0),
+        UDim2.fromOffset(126, 36), false)
+    local autoBountyButton = MakeButton("AutoBountyToggle", "START BOUNTY", UDim2.fromOffset(268, 0),
+        UDim2.fromOffset(126, 36), true)
+    local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.fromOffset(402, 0),
+        UDim2.fromOffset(126, 36), true)
+    viewButton.TextSize = 10
+    autoBountyButton.TextSize = 10
+    skipButton.TextSize = 10
     viewButton.Active = true
+    autoBountyButton.Active = true
 
     -- Visual-only cinematic camera: the player's character is never moved.
     local VIEW_BIND_NAME = "NidalDashboardCinematicView"
@@ -2413,6 +2418,18 @@ local function CreateInfoPanel()
         Window:Toggle()
     end)
 
+    local function RefreshAutoBountyButton()
+        autoBountyButton.Text = Settings.AutoBounty and "PAUSE BOUNTY" or "START BOUNTY"
+    end
+    RefreshAutoBountyButton()
+    autoBountyButton.Activated:Connect(function()
+        local autoBountyToggle = UI["AutoBounty"]
+        if autoBountyToggle and type(autoBountyToggle.Set) == "function" then
+            autoBountyToggle:Set(not Settings.AutoBounty)
+        end
+        RefreshAutoBountyButton()
+    end)
+
     skipButton.Activated:Connect(function()
         local target = CurrentTarget
         if not target then return end
@@ -2482,12 +2499,15 @@ local function CreateInfoPanel()
         openHubButton.BackgroundTransparency = math.clamp(alpha + 0.06, 0.18, 0.82)
         skipButton.BackgroundColor3 = nextAccent
         skipButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
+        autoBountyButton.BackgroundColor3 = Settings.AutoBounty
+            and Color3.fromRGB(232, 155, 54) or nextAccent
+        autoBountyButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
         viewButton.BackgroundColor3 = viewEnabled
             and nextAccent or nextGlass:Lerp(Color3.fromRGB(255, 255, 255), 0.10)
         viewButton.BackgroundTransparency = viewEnabled
             and 0.05 or math.clamp(alpha + 0.06, 0.18, 0.82)
 
-        for _, button in ipairs({openHubButton, skipButton, viewButton}) do
+        for _, button in ipairs({openHubButton, skipButton, viewButton, autoBountyButton}) do
             button.TextColor3 = nextText
             local buttonStroke = button:FindFirstChildOfClass("UIStroke")
             if buttonStroke then
@@ -2516,6 +2536,7 @@ local function CreateInfoPanel()
         HealthFill = healthFill,
         SkipButton = skipButton,
         ViewButton = viewButton,
+        AutoBountyButton = autoBountyButton,
         ApplyTheme = ApplyDashboardTheme,
     }
 end
@@ -4370,6 +4391,10 @@ UI["AutoBounty"] = Tabs.Bounty:Toggle({
     Value = Settings.AutoBounty,
     Callback = function(value)
         Settings.AutoBounty = value
+        if InfoLabels and InfoLabels.AutoBountyButton then
+            InfoLabels.AutoBountyButton.Text = value and "PAUSE BOUNTY" or "START BOUNTY"
+            if InfoLabels.ApplyTheme then InfoLabels.ApplyTheme() end
+        end
         if value then
             TargetLockStart = tick()
             StartChase()
