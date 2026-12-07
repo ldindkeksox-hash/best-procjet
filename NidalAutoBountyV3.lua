@@ -2159,8 +2159,9 @@ local function CreateInfoPanel()
             flatDirection = flatDirection.Unit
         end
         local side = Vector3.new(-flatDirection.Z, 0, flatDirection.X)
-        local arcHeight = math.clamp(distance * 0.12, 24, 650)
-        local sideArc = math.clamp(distance * 0.045, 8, 150)
+        -- Long target handoffs rise above the island geometry for a broad, readable flyover.
+        local arcHeight = math.clamp(distance * 0.20, 32, 1400)
+        local sideArc = math.clamp(distance * 0.07, 12, 320)
         local p0 = startPosition
         local p1 = startPosition + delta * 0.28 + Vector3.new(0, arcHeight, 0) + side * sideArc
         local p2 = destinationPosition - delta * 0.25
@@ -2171,7 +2172,7 @@ local function CreateInfoPanel()
         end
         viewTransition = {
             StartedAt = os.clock(),
-            Duration = math.clamp(1.9 + distance / 7000, 2.1, 4.2),
+            Duration = math.clamp(2.1 + distance / 4200, 2.3, 6.8),
             P0 = p0, P1 = p1, P2 = p2, P3 = destinationPosition,
             FocusP0 = startFocus,
             FocusP1 = startFocus + (destinationFocus - startFocus) * 0.30
