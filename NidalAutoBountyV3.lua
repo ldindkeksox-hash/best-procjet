@@ -1804,6 +1804,9 @@ local function GetInfoPanelParent()
     return LocalPlayer:FindFirstChild("PlayerGui")
 end
 
+local SetAutoBountyState
+local AutoBountySyncing = false
+
 local function CreateInfoPanel()
     local parent = GetInfoPanelParent()
     if not parent then return nil end
@@ -2424,9 +2427,8 @@ local function CreateInfoPanel()
     end
     RefreshAutoBountyButton()
     autoBountyButton.Activated:Connect(function()
-        local autoBountyToggle = UI["AutoBounty"]
-        if autoBountyToggle and type(autoBountyToggle.Set) == "function" then
-            autoBountyToggle:Set(not Settings.AutoBounty)
+        if SetAutoBountyState then
+            SetAutoBountyState(not Settings.AutoBounty)
         end
         RefreshAutoBountyButton()
     end)
@@ -4391,11 +4393,25 @@ UI["AutoBounty"] = Tabs.Bounty:Toggle({
     Desc = "",
     Value = Settings.AutoBounty,
     Callback = function(value)
-        Settings.AutoBounty = value
-        if InfoLabels and InfoLabels.AutoBountyButton then
-            InfoLabels.AutoBountyButton.Text = value and "PAUSE BOUNTY" or "START BOUNTY"
-            if InfoLabels.ApplyTheme then InfoLabels.ApplyTheme() end
+        if not AutoBountySyncing and SetAutoBountyState then
+            SetAutoBountyState(value)
         end
+    end
+})
+
+-- Keep the mini-dashboard control independent of the large menu's click handler.
+-- Both controls share one state transition so the hunt loops are started/stopped once.
+SetAutoBountyState = function(value)
+    value = value == true
+    local changed = Settings.AutoBounty ~= value
+    Settings.AutoBounty = value
+
+    if InfoLabels and InfoLabels.AutoBountyButton then
+        InfoLabels.AutoBountyButton.Text = value and "PAUSE BOUNTY" or "START BOUNTY"
+        if InfoLabels.ApplyTheme then InfoLabels.ApplyTheme() end
+    end
+
+    if changed then
         if value then
             TargetLockStart = tick()
             StartChase()
@@ -4406,7 +4422,14 @@ UI["AutoBounty"] = Tabs.Bounty:Toggle({
             ResetTarget()
         end
     end
-})
+
+    local autoBountyToggle = UI["AutoBounty"]
+    if autoBountyToggle and type(autoBountyToggle.Set) == "function" then
+        AutoBountySyncing = true
+        pcall(function() autoBountyToggle:Set(value) end)
+        AutoBountySyncing = false
+    end
+end
 end
 
 local WeaponSkillKeys = {
