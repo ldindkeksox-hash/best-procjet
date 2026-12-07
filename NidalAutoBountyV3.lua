@@ -2330,8 +2330,14 @@ local function CreateInfoPanel()
             camera.FieldOfView = transition.BaseFov + 7 * math.sin(easedT * math.pi)
 
             if rawT >= 1 then
-                camera.CFrame = CFrame.lookAt(transition.P3, transition.FocusTo)
-                camera.Focus = CFrame.new(transition.FocusTo)
+                -- The custom four-point focus curve ends at FocusP3.
+                -- FocusTo is retained as a fallback for older transition records.
+                local finalFocus = transition.FocusP3 or transition.FocusTo
+                if not finalFocus then
+                    finalFocus = transition.P3 + camera.CFrame.LookVector * 40
+                end
+                camera.CFrame = CFrame.lookAt(transition.P3, finalFocus)
+                camera.Focus = CFrame.new(finalFocus)
                 if viewEnabled and transition.NextState == "follow" then
                     viewState = "follow"
                     viewTarget = transition.Target
