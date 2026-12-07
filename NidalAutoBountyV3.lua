@@ -2059,6 +2059,8 @@ local function CreateInfoPanel()
     -- Visual-only cinematic camera: the player's character is never moved.
     local VIEW_BIND_NAME = "NidalDashboardCinematicView"
     local VIEW_REACQUIRE_GRACE = 0.8
+    local VIEW_TARGET_HEIGHT = 42
+    local VIEW_TARGET_DISTANCE = 112
     pcall(function() RunService:UnbindFromRenderStep(VIEW_BIND_NAME) end)
     local viewEnabled, viewState = false, "off"
     local viewTransition, savedCameraState, viewTarget, viewTargetCharacter, targetMissingSince =
@@ -2164,9 +2166,14 @@ local function CreateInfoPanel()
         end
         viewTransition = {
             StartedAt = os.clock(),
-            Duration = math.clamp(0.68 + distance / 16000, 0.72, 1.65),
+            Duration = math.clamp(1.9 + distance / 7000, 2.1, 4.2),
             P0 = p0, P1 = p1, P2 = p2, P3 = destinationPosition,
-            FocusFrom = startFocus, FocusTo = destinationFocus,
+            FocusP0 = startFocus,
+            FocusP1 = startFocus + (destinationFocus - startFocus) * 0.30
+                + Vector3.new(0, math.clamp(distance * 0.035, 10, 160), 0) + side * (sideArc * 0.22),
+            FocusP2 = startFocus + (destinationFocus - startFocus) * 0.72
+                + Vector3.new(0, math.clamp(distance * 0.018, 6, 90), 0) - side * (sideArc * 0.12),
+            FocusP3 = destinationFocus,
             BaseFov = camera.FieldOfView, NextState = nextState,
             Target = destinationTarget,
             TargetCharacter = destinationTarget and destinationTarget.Character or nil,
@@ -2181,7 +2188,7 @@ local function CreateInfoPanel()
         viewTargetCharacter = target.Character
         targetMissingSince = nil
         BeginCameraTransition(
-            (targetRoot.CFrame * CFrame.new(0, 34, 112)).Position,
+            (targetRoot.CFrame * CFrame.new(0, VIEW_TARGET_HEIGHT, VIEW_TARGET_DISTANCE)).Position,
             targetRoot.Position + Vector3.new(0, 2, 0),
             "follow",
             target
@@ -2313,13 +2320,14 @@ local function CreateInfoPanel()
             end
             local transition = viewTransition
             local rawT = math.clamp((os.clock() - transition.StartedAt) / transition.Duration, 0, 1)
-            local easedT = rawT * rawT * (3 - 2 * rawT)
+            local easedT = rawT * rawT * rawT * (rawT * (rawT * 6 - 15) + 10)
             local position = BezierPoint(transition.P0, transition.P1, transition.P2, transition.P3, easedT)
-            local focus = transition.FocusFrom:Lerp(transition.FocusTo, easedT)
-            local roll = math.sin(rawT * math.pi) * math.rad(4)
+            local focus = BezierPoint(transition.FocusP0, transition.FocusP1,
+                transition.FocusP2, transition.FocusP3, easedT)
+            local roll = math.sin(easedT * math.pi) * math.rad(3.5)
             camera.CFrame = CFrame.lookAt(position, focus) * CFrame.Angles(0, 0, roll)
             camera.Focus = CFrame.new(focus)
-            camera.FieldOfView = transition.BaseFov + 6 * math.sin(rawT * math.pi)
+            camera.FieldOfView = transition.BaseFov + 7 * math.sin(easedT * math.pi)
 
             if rawT >= 1 then
                 camera.CFrame = CFrame.lookAt(transition.P3, transition.FocusTo)
@@ -2344,7 +2352,7 @@ local function CreateInfoPanel()
             if target and target.Parent == Players and targetHumanoid
                 and targetHumanoid.Health > 0 and targetRoot and targetRoot.Parent then
                 local orbit = math.sin(os.clock() * 0.28) * 0.08
-                local offset = CFrame.new(0, 34, 112) * CFrame.Angles(0, orbit, 0)
+                local offset = CFrame.new(0, VIEW_TARGET_HEIGHT, VIEW_TARGET_DISTANCE) * CFrame.Angles(0, orbit, 0)
                 local desiredPosition = (targetRoot.CFrame * offset).Position
                 local focus = targetRoot.Position + Vector3.new(0, 2, 0)
                 local desiredCFrame = CFrame.lookAt(desiredPosition, focus)
