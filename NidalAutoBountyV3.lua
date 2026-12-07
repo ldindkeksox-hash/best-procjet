@@ -2435,6 +2435,11 @@ local function CreateInfoPanel()
             return
         end
         if gameProcessed or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+        local configuredKey = Enum.KeyCode[Settings.DashboardToggleKey]
+        if configuredKey and configuredKey ~= dashboardToggleKey then
+            dashboardToggleKey = configuredKey
+            RefreshDashboardKeyButton()
+        end
         if input.KeyCode == dashboardToggleKey then
             panel.Visible = not panel.Visible
         end
