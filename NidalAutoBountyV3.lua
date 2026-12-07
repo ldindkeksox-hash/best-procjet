@@ -346,7 +346,6 @@ local Settings = {
     MiniDashboardTransparency = 48,
     AutoLoadNamedProfile = false,
     LastNamedProfile = "",
-    DashboardToggleKey = "F6",
     ConfigVersion = 2
 }
 
@@ -1805,9 +1804,6 @@ local function GetInfoPanelParent()
     return LocalPlayer:FindFirstChild("PlayerGui")
 end
 
-local SetAutoBountyState
-local AutoBountySyncing = false
-
 local function CreateInfoPanel()
     local parent = GetInfoPanelParent()
     if not parent then return nil end
@@ -1946,26 +1942,6 @@ local function CreateInfoPanel()
     local statusText = NewLabel(statusPill, "Status", "IDLE", UDim2.fromOffset(24, 0),
         UDim2.new(1, -28, 1, 0), 10, textColor, true)
 
-    local dashboardKeyButton = Instance.new("TextButton")
-    dashboardKeyButton.Name = "DashboardKeybind"
-    dashboardKeyButton.AnchorPoint = Vector2.new(1, 0.5)
-    dashboardKeyButton.Position = UDim2.new(1, -116, 0.5, 0)
-    dashboardKeyButton.Size = UDim2.fromOffset(76, 22)
-    dashboardKeyButton.BackgroundColor3 = glass
-    dashboardKeyButton.BackgroundTransparency = 0.18
-    dashboardKeyButton.BorderSizePixel = 0
-    dashboardKeyButton.AutoButtonColor = false
-    dashboardKeyButton.Font = Enum.Font.GothamBold
-    dashboardKeyButton.TextSize = 9
-    dashboardKeyButton.TextColor3 = textColor
-    dashboardKeyButton.Parent = header
-    Instance.new("UICorner", dashboardKeyButton).CornerRadius = UDim.new(0, 7)
-    local dashboardKeyStroke = Instance.new("UIStroke")
-    dashboardKeyStroke.Thickness = 1
-    dashboardKeyStroke.Transparency = 0.35
-    dashboardKeyStroke.Color = accent
-    dashboardKeyStroke.Parent = dashboardKeyButton
-
     local sessionCard = NewCard("SessionCard", UDim2.fromOffset(14, 54), UDim2.fromOffset(204, 206))
     NewLabel(sessionCard, "SessionTitle", "SESSION", UDim2.fromOffset(14, 10),
         UDim2.new(1, -28, 0, 16), 10, mutedColor, true)
@@ -2072,18 +2048,13 @@ local function CreateInfoPanel()
     end
 
     local openHubButton = MakeButton("OpenHub", "Open Nidal Hub", UDim2.fromOffset(0, 0),
-        UDim2.fromOffset(126, 36), false)
-    local viewButton = MakeButton("ViewToggle", "VIEW OFF", UDim2.fromOffset(134, 0),
-        UDim2.fromOffset(126, 36), false)
-    local autoBountyButton = MakeButton("AutoBountyToggle", "START BOUNTY", UDim2.fromOffset(268, 0),
-        UDim2.fromOffset(126, 36), true)
-    local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.fromOffset(402, 0),
-        UDim2.fromOffset(126, 36), true)
-    viewButton.TextSize = 10
-    autoBountyButton.TextSize = 10
-    skipButton.TextSize = 10
+        UDim2.fromOffset(150, 36), false)
+    local skipButton = MakeButton("SkipTarget", "Skip Target", UDim2.new(1, -150, 0, 0),
+        UDim2.fromOffset(150, 36), true)
+    local viewButton = MakeButton("ViewToggle", "VIEW OFF", UDim2.new(0.5, -55, 0, 0),
+        UDim2.fromOffset(110, 36), false)
+    viewButton.TextSize = 11
     viewButton.Active = true
-    autoBountyButton.Active = true
 
     -- Visual-only cinematic camera: the player's character is never moved.
     local VIEW_BIND_NAME = "NidalDashboardCinematicView"
@@ -2183,9 +2154,8 @@ local function CreateInfoPanel()
             flatDirection = flatDirection.Unit
         end
         local side = Vector3.new(-flatDirection.Z, 0, flatDirection.X)
-        -- Long target handoffs rise above the island geometry for a broad, readable flyover.
-        local arcHeight = math.clamp(distance * 0.20, 32, 1400)
-        local sideArc = math.clamp(distance * 0.07, 12, 320)
+        local arcHeight = math.clamp(distance * 0.12, 24, 650)
+        local sideArc = math.clamp(distance * 0.045, 8, 150)
         local p0 = startPosition
         local p1 = startPosition + delta * 0.28 + Vector3.new(0, arcHeight, 0) + side * sideArc
         local p2 = destinationPosition - delta * 0.25
@@ -2196,7 +2166,7 @@ local function CreateInfoPanel()
         end
         viewTransition = {
             StartedAt = os.clock(),
-            Duration = math.clamp(2.1 + distance / 4200, 2.3, 6.8),
+            Duration = math.clamp(1.9 + distance / 7000, 2.1, 4.2),
             P0 = p0, P1 = p1, P2 = p2, P3 = destinationPosition,
             FocusP0 = startFocus,
             FocusP1 = startFocus + (destinationFocus - startFocus) * 0.30
@@ -2410,45 +2380,6 @@ local function CreateInfoPanel()
     -- Drag the dashboard by its title bar.
     local UserInputService = game:GetService("UserInputService")
     local dragging, dragInput, dragStart, startPosition = false, nil, nil, nil
-    local dashboardKeyCapture = false
-    local dashboardToggleKey = Enum.KeyCode[Settings.DashboardToggleKey] or Enum.KeyCode.F6
-    local function RefreshDashboardKeyButton()
-        dashboardKeyButton.Text = dashboardKeyCapture
-            and "PRESS A KEY" or ("KEY: " .. dashboardToggleKey.Name)
-    end
-    RefreshDashboardKeyButton()
-    dashboardKeyButton.Activated:Connect(function()
-        dashboardKeyCapture = true
-        RefreshDashboardKeyButton()
-    end)
-
-    local dashboardInputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if dashboardKeyCapture then
-            if input.UserInputType == Enum.UserInputType.Keyboard
-                and input.KeyCode ~= Enum.KeyCode.Unknown then
-                dashboardToggleKey = input.KeyCode
-                Settings.DashboardToggleKey = dashboardToggleKey.Name
-                dashboardKeyCapture = false
-                RefreshDashboardKeyButton()
-                if SaveConfig and not ConfigLoading then pcall(SaveConfig, true) end
-            end
-            return
-        end
-        if gameProcessed or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-        local configuredKey = Enum.KeyCode[Settings.DashboardToggleKey]
-        if configuredKey and configuredKey ~= dashboardToggleKey then
-            dashboardToggleKey = configuredKey
-            RefreshDashboardKeyButton()
-        end
-        if input.KeyCode == dashboardToggleKey then
-            panel.Visible = not panel.Visible
-        end
-    end)
-
-    gui.Destroying:Connect(function()
-        if dashboardInputConnection then dashboardInputConnection:Disconnect() end
-    end)
-
     header.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
@@ -2480,17 +2411,6 @@ local function CreateInfoPanel()
 
     openHubButton.Activated:Connect(function()
         Window:Toggle()
-    end)
-
-    local function RefreshAutoBountyButton()
-        autoBountyButton.Text = Settings.AutoBounty and "PAUSE BOUNTY" or "START BOUNTY"
-    end
-    RefreshAutoBountyButton()
-    autoBountyButton.Activated:Connect(function()
-        if SetAutoBountyState then
-            SetAutoBountyState(not Settings.AutoBounty)
-        end
-        RefreshAutoBountyButton()
     end)
 
     skipButton.Activated:Connect(function()
@@ -2535,9 +2455,6 @@ local function CreateInfoPanel()
 
         statusPill.BackgroundColor3 = nextAccent
         statusDot.BackgroundColor3 = nextAccent2
-        dashboardKeyButton.BackgroundColor3 = nextGlass
-        dashboardKeyButton.TextColor3 = nextText
-        dashboardKeyStroke.Color = nextAccent
         sessionDivider.BackgroundColor3 = nextAccent
         avatar.BackgroundColor3 = nextGlass
         avatarStroke.Color = nextAccent
@@ -2565,15 +2482,12 @@ local function CreateInfoPanel()
         openHubButton.BackgroundTransparency = math.clamp(alpha + 0.06, 0.18, 0.82)
         skipButton.BackgroundColor3 = nextAccent
         skipButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
-        autoBountyButton.BackgroundColor3 = Settings.AutoBounty
-            and Color3.fromRGB(232, 155, 54) or nextAccent
-        autoBountyButton.BackgroundTransparency = math.clamp(alpha * 0.18, 0.04, 0.22)
         viewButton.BackgroundColor3 = viewEnabled
             and nextAccent or nextGlass:Lerp(Color3.fromRGB(255, 255, 255), 0.10)
         viewButton.BackgroundTransparency = viewEnabled
             and 0.05 or math.clamp(alpha + 0.06, 0.18, 0.82)
 
-        for _, button in ipairs({openHubButton, skipButton, viewButton, autoBountyButton}) do
+        for _, button in ipairs({openHubButton, skipButton, viewButton}) do
             button.TextColor3 = nextText
             local buttonStroke = button:FindFirstChildOfClass("UIStroke")
             if buttonStroke then
@@ -2602,7 +2516,6 @@ local function CreateInfoPanel()
         HealthFill = healthFill,
         SkipButton = skipButton,
         ViewButton = viewButton,
-        AutoBountyButton = autoBountyButton,
         ApplyTheme = ApplyDashboardTheme,
     }
 end
@@ -4456,25 +4369,7 @@ UI["AutoBounty"] = Tabs.Bounty:Toggle({
     Desc = "",
     Value = Settings.AutoBounty,
     Callback = function(value)
-        if not AutoBountySyncing and SetAutoBountyState then
-            SetAutoBountyState(value)
-        end
-    end
-})
-
--- Keep the mini-dashboard control independent of the large menu's click handler.
--- Both controls share one state transition so the hunt loops are started/stopped once.
-SetAutoBountyState = function(value)
-    value = value == true
-    local changed = Settings.AutoBounty ~= value
-    Settings.AutoBounty = value
-
-    if InfoLabels and InfoLabels.AutoBountyButton then
-        InfoLabels.AutoBountyButton.Text = value and "PAUSE BOUNTY" or "START BOUNTY"
-        if InfoLabels.ApplyTheme then InfoLabels.ApplyTheme() end
-    end
-
-    if changed then
+        Settings.AutoBounty = value
         if value then
             TargetLockStart = tick()
             StartChase()
@@ -4485,14 +4380,7 @@ SetAutoBountyState = function(value)
             ResetTarget()
         end
     end
-
-    local autoBountyToggle = UI["AutoBounty"]
-    if autoBountyToggle and type(autoBountyToggle.Set) == "function" then
-        AutoBountySyncing = true
-        pcall(function() autoBountyToggle:Set(value) end)
-        AutoBountySyncing = false
-    end
-end
+})
 end
 
 local WeaponSkillKeys = {
