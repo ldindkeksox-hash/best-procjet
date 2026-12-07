@@ -346,6 +346,7 @@ local Settings = {
     MiniDashboardTransparency = 48,
     AutoLoadNamedProfile = false,
     LastNamedProfile = "",
+    DashboardToggleKey = "F6",
     ConfigVersion = 2
 }
 
@@ -1945,6 +1946,26 @@ local function CreateInfoPanel()
     local statusText = NewLabel(statusPill, "Status", "IDLE", UDim2.fromOffset(24, 0),
         UDim2.new(1, -28, 1, 0), 10, textColor, true)
 
+    local dashboardKeyButton = Instance.new("TextButton")
+    dashboardKeyButton.Name = "DashboardKeybind"
+    dashboardKeyButton.AnchorPoint = Vector2.new(1, 0.5)
+    dashboardKeyButton.Position = UDim2.new(1, -116, 0.5, 0)
+    dashboardKeyButton.Size = UDim2.fromOffset(76, 22)
+    dashboardKeyButton.BackgroundColor3 = glass
+    dashboardKeyButton.BackgroundTransparency = 0.18
+    dashboardKeyButton.BorderSizePixel = 0
+    dashboardKeyButton.AutoButtonColor = false
+    dashboardKeyButton.Font = Enum.Font.GothamBold
+    dashboardKeyButton.TextSize = 9
+    dashboardKeyButton.TextColor3 = textColor
+    dashboardKeyButton.Parent = header
+    Instance.new("UICorner", dashboardKeyButton).CornerRadius = UDim.new(0, 7)
+    local dashboardKeyStroke = Instance.new("UIStroke")
+    dashboardKeyStroke.Thickness = 1
+    dashboardKeyStroke.Transparency = 0.35
+    dashboardKeyStroke.Color = accent
+    dashboardKeyStroke.Parent = dashboardKeyButton
+
     local sessionCard = NewCard("SessionCard", UDim2.fromOffset(14, 54), UDim2.fromOffset(204, 206))
     NewLabel(sessionCard, "SessionTitle", "SESSION", UDim2.fromOffset(14, 10),
         UDim2.new(1, -28, 0, 16), 10, mutedColor, true)
@@ -2389,6 +2410,40 @@ local function CreateInfoPanel()
     -- Drag the dashboard by its title bar.
     local UserInputService = game:GetService("UserInputService")
     local dragging, dragInput, dragStart, startPosition = false, nil, nil, nil
+    local dashboardKeyCapture = false
+    local dashboardToggleKey = Enum.KeyCode[Settings.DashboardToggleKey] or Enum.KeyCode.F6
+    local function RefreshDashboardKeyButton()
+        dashboardKeyButton.Text = dashboardKeyCapture
+            and "PRESS A KEY" or ("KEY: " .. dashboardToggleKey.Name)
+    end
+    RefreshDashboardKeyButton()
+    dashboardKeyButton.Activated:Connect(function()
+        dashboardKeyCapture = true
+        RefreshDashboardKeyButton()
+    end)
+
+    local dashboardInputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if dashboardKeyCapture then
+            if input.UserInputType == Enum.UserInputType.Keyboard
+                and input.KeyCode ~= Enum.KeyCode.Unknown then
+                dashboardToggleKey = input.KeyCode
+                Settings.DashboardToggleKey = dashboardToggleKey.Name
+                dashboardKeyCapture = false
+                RefreshDashboardKeyButton()
+                if SaveConfig and not ConfigLoading then pcall(SaveConfig, true) end
+            end
+            return
+        end
+        if gameProcessed or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+        if input.KeyCode == dashboardToggleKey then
+            panel.Visible = not panel.Visible
+        end
+    end)
+
+    gui.Destroying:Connect(function()
+        if dashboardInputConnection then dashboardInputConnection:Disconnect() end
+    end)
+
     header.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
@@ -2475,6 +2530,9 @@ local function CreateInfoPanel()
 
         statusPill.BackgroundColor3 = nextAccent
         statusDot.BackgroundColor3 = nextAccent2
+        dashboardKeyButton.BackgroundColor3 = nextGlass
+        dashboardKeyButton.TextColor3 = nextText
+        dashboardKeyStroke.Color = nextAccent
         sessionDivider.BackgroundColor3 = nextAccent
         avatar.BackgroundColor3 = nextGlass
         avatarStroke.Color = nextAccent
