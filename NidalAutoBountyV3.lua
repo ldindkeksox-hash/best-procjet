@@ -2958,8 +2958,9 @@ local function BeginHopMatch()
         end)
 
         task.delay(HOP_REQUEST_TIMEOUT, function()
-            if HopRequestToken == requestToken and HopPhase == "requesting" then
-                RegisterHopFailure("No teleport state was received within " .. tostring(HOP_REQUEST_TIMEOUT) .. " seconds")
+            if HopRequestToken == requestToken
+                and (HopPhase == "requesting" or HopPhase == "teleporting") then
+                RegisterHopFailure("Teleport did not complete or fail within " .. tostring(HOP_REQUEST_TIMEOUT) .. " seconds")
             end
         end)
     end)
