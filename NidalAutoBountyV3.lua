@@ -26,7 +26,7 @@ local CommE = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommE")
 local LocalPlayer = Players.LocalPlayer
 local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
 
-if getgenv and getgenv().AutoBountyMainLoaded and getgenv().AutoBountyMainReady then
+if getgenv and getgenv().AutoBountyMainLoaded then
     return
 end
 if getgenv then
@@ -2634,7 +2634,12 @@ local function BuildReExecuteScript()
     GetEarnedBounty()
     local env = getgenv and getgenv()
     local lang = type(env) == "table" and (env.Language or env.language) or nil
-    local parts = { "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer", "task.wait(7)", "getgenv().AutoBountyMainLoaded = nil" }
+    local parts = {
+        "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer",
+        "task.wait(7)",
+        "if getgenv then local env = getgenv(); if type(env) == \"table\" then env.AutoBountyMainLoaded = nil; env.AutoBountyMainReady = nil end end",
+        "_G.RJR_HUB_autobounty_Loaded = nil"
+    }
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
     end
@@ -2649,13 +2654,18 @@ local QueuedReExecuteJob = nil
 local function QueueAutoReExecute()
     if QueuedReExecuteJob == game.JobId then return true end
     local source = BuildReExecuteScript()
+    local function TryQueue(fn)
+        local ok, result = pcall(fn, source)
+        return ok and result ~= false
+    end
+
     local queued = false
     if type(queue_on_teleport) == "function" then
-        queued = select(1, pcall(queue_on_teleport, source))
+        queued = TryQueue(queue_on_teleport)
     elseif type(queueonteleport) == "function" then
-        queued = select(1, pcall(queueonteleport, source))
+        queued = TryQueue(queueonteleport)
     elseif type(syn) == "table" and type(syn.queue_on_teleport) == "function" then
-        queued = select(1, pcall(syn.queue_on_teleport, source))
+        queued = TryQueue(syn.queue_on_teleport)
     end
     if queued then QueuedReExecuteJob = game.JobId end
     return queued
@@ -2675,19 +2685,31 @@ local ServerHopCache = { List = nil, Fetching = false }
 local function FetchServerList(timeout)
     local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
     if not browser then return nil end
+
+    -- Keep only a small number of RemoteFunction calls in flight.
+    -- The previous version fired all 100 page requests almost at once.
     local servers, pending = {}, 0
+    local deadline = tick() + (timeout or 20)
+    local maxConcurrent = 5
+
     for page = 1, 100 do
+        while pending >= maxConcurrent and tick() < deadline do
+            task.wait(0.05)
+        end
+        if tick() >= deadline then break end
+
         pending = pending + 1
-        task.delay(page * 0.02, function()
-            local ok, result = pcall(function() return browser:InvokeServer(page) end)
+        task.spawn(function()
+            local ok, result = pcall(function()
+                return browser:InvokeServer(page)
+            end)
             if not ok then
-                local tries = 0
-                repeat
-                    task.wait(0.5)
-                    tries = tries + 1
-                    ok, result = pcall(function() return browser:InvokeServer(page) end)
-                until ok or tries >= 2
+                task.wait(0.5)
+                ok, result = pcall(function()
+                    return browser:InvokeServer(page)
+                end)
             end
+
             if ok and type(result) == "table" then
                 for job, info in pairs(result) do
                     if type(info) == "table" then
@@ -2699,11 +2721,15 @@ local function FetchServerList(timeout)
                     end
                 end
             end
+
             pending = pending - 1
         end)
+        task.wait(0.025)
     end
-    local deadline = tick() + (timeout or 20)
-    while pending > 0 and tick() < deadline do task.wait(0.1) end
+
+    while pending > 0 and tick() < deadline do
+        task.wait(0.1)
+    end
     return servers
 end
 
@@ -2781,7 +2807,7 @@ local function StartHopAscend()
         HopPrepStartY = hrp0 and hrp0.Position.Y or 0
     end
     HopAscendThread = task.spawn(function()
-        while HopActive() do
+        while HopActive() and HopPhase ~= "requesting" and HopPhase ~= "teleporting" do
             local hrp = GetHRP(LocalPlayer)
             if hrp then
                 if hrp.Position.Y - HopPrepStartY < 1500 then
@@ -2807,7 +2833,57 @@ local HOP_DELAY = 5
 local HopCooldownUntil = 0
 local HopWaitUntil = 0
 
+local HopRequestToken = 0
+local HopTargetJob = nil
+local HopFailureCount = 0
+local HOP_REQUEST_TIMEOUT = 30
+
+local function RegisterHopFailure(reason)
+    if HopPhase ~= "requesting" and HopPhase ~= "teleporting" then return end
+
+    HopRequestToken = HopRequestToken + 1
+    HopFailureCount = HopFailureCount + 1
+    HopPhase = "idle"
+    HopTargetJob = nil
+    ServerHopCache.List = nil
+    local cooldown = math.min(60, 8 + HopFailureCount * 8)
+    HopCooldownUntil = tick() + cooldown
+    HopWaitUntil = 0
+
+    warn("[Auto Hop] Teleport failed; retry cooldown " .. tostring(cooldown) .. "s. " .. tostring(reason))
+end
+
+local function MarkHopTeleportStarted()
+    if HopPhase == "requesting" or HopPhase == "matching" then
+        HopPhase = "teleporting"
+        FlyStop()
+    end
+end
+
+local TeleportService = game:GetService("TeleportService")
+pcall(function()
+    LocalPlayer.OnTeleport:Connect(function(teleportState)
+        if teleportState == Enum.TeleportState.RequestedFromServer
+            or teleportState == Enum.TeleportState.Started
+            or teleportState == Enum.TeleportState.WaitingForServer
+            or teleportState == Enum.TeleportState.InProgress then
+            MarkHopTeleportStarted()
+        elseif teleportState == Enum.TeleportState.Failed then
+            RegisterHopFailure("Player.OnTeleport reported Failed")
+        end
+    end)
+end)
+
+pcall(function()
+    TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage)
+        if player == LocalPlayer then
+            RegisterHopFailure(tostring(result) .. ": " .. tostring(errorMessage))
+        end
+    end)
+end)
+
 local function BeginHopMatch()
+    if HopPhase ~= "waiting" then return end
     HopPhase = "matching"
     task.spawn(function()
         local servers = GetServerList()
@@ -2818,10 +2894,9 @@ local function BeginHopMatch()
             target = PickServer(servers)
         end
 
-        if not HopActive() then return end
+        if not HopActive() or HopPhase ~= "matching" then return end
 
         if not target then
-            task.wait(3)
             HopPhase = "idle"
             HopCooldownUntil = tick() + HOP_LANDING_GRACE
             return
@@ -2834,21 +2909,59 @@ local function BeginHopMatch()
         end
 
         local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-        if browser then
-            -- Final gate: never leave while bounty/honor is at risk (fresh read, not the 0.5s cache).
-            if GetCombatStatus() == "BountyAtRisk" then
-                HopPhase = "preparing"
-                HopInterruptedByDanger = true
-                return
-            end
-            if not HopActive() or (CurrentTarget and not Stay.Armed) then
-                return
-            end
-            HUD.QueueAutoReExecute()
-            pcall(function() browser:InvokeServer("teleport", target.Job) end)
+        if not browser then
+            HopPhase = "idle"
+            HopCooldownUntil = tick() + 15
+            warn("[Auto Hop] __ServerBrowser was not found.")
+            return
         end
-        task.wait(5)
-        HopPhase = "idle"
+
+        -- Final gate: never leave while bounty/honor is at risk (fresh read, not the 0.5s cache).
+        if GetCombatStatus() == "BountyAtRisk" then
+            HopPhase = "preparing"
+            HopInterruptedByDanger = true
+            return
+        end
+        if not HopActive() or (CurrentTarget and not Stay.Armed) then
+            HopPhase = "idle"
+            HopCooldownUntil = tick() + HOP_LANDING_GRACE
+            return
+        end
+
+        local queued = HUD.QueueAutoReExecute()
+        if not queued then
+            HopPhase = "idle"
+            HopCooldownUntil = tick() + 30
+            pcall(function()
+                WindUI:Notify({
+                    Title = "Auto Hop",
+                    Content = "Teleport cancelled: this executor did not confirm queue-on-teleport support.",
+                    Type = "Warning",
+                    Duration = 5,
+                })
+            end)
+            return
+        end
+
+        HopRequestToken = HopRequestToken + 1
+        local requestToken = HopRequestToken
+        HopTargetJob = target.Job
+        HopPhase = "requesting"
+
+        task.spawn(function()
+            local ok, err = pcall(function()
+                browser:InvokeServer("teleport", target.Job)
+            end)
+            if not ok and HopRequestToken == requestToken and HopPhase == "requesting" then
+                RegisterHopFailure(err)
+            end
+        end)
+
+        task.delay(HOP_REQUEST_TIMEOUT, function()
+            if HopRequestToken == requestToken and HopPhase == "requesting" then
+                RegisterHopFailure("No teleport state was received within " .. tostring(HOP_REQUEST_TIMEOUT) .. " seconds")
+            end
+        end)
     end)
 end
 
