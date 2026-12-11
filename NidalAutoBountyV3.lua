@@ -2958,9 +2958,11 @@ local function BeginHopMatch()
         end)
 
         task.delay(HOP_REQUEST_TIMEOUT, function()
-            if HopRequestToken == requestToken
-                and (HopPhase == "requesting" or HopPhase == "teleporting") then
-                RegisterHopFailure("Teleport did not complete or fail within " .. tostring(HOP_REQUEST_TIMEOUT) .. " seconds")
+            -- Only time out if the server-browser request never starts a Roblox teleport.
+            -- Once Roblox reports a teleport state, keep the hop locked while the game loads;
+            -- recent Blox Fruits builds may loop or delay the loading animation.
+            if HopRequestToken == requestToken and HopPhase == "requesting" then
+                RegisterHopFailure("No Roblox teleport state was received within " .. tostring(HOP_REQUEST_TIMEOUT) .. " seconds")
             end
         end)
     end)
